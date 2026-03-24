@@ -1,4 +1,6 @@
-type RequiredEnvName = "NEXT_PUBLIC_SUPABASE_URL" | "NEXT_PUBLIC_SUPABASE_ANON_KEY" | "NEXT_PUBLIC_APP_URL";
+import { headers } from "next/headers";
+
+type RequiredEnvName = "NEXT_PUBLIC_SUPABASE_URL" | "NEXT_PUBLIC_SUPABASE_ANON_KEY";
 
 function getRequiredEnv(name: RequiredEnvName): string {
   const value = process.env[name];
@@ -17,9 +19,50 @@ export function getSupabaseEnv() {
   };
 }
 
+/** Fallback when request headers are unavailable (e.g. tests). */
+function appUrlFromEnv(): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "") ?? "";
+  const looksLocal = configured.includes("localhost") || configured.includes("127.0.0.1");
+
+  if (process.env.VERCEL && process.env.VERCEL_URL) {
+    const fromVercel = `https://${process.env.VERCEL_URL.replace(/^https?:\/\//, "")}`;
+    if (!configured || looksLocal) {
+      return fromVercel;
+    }
+  }
+
+  if (!configured) {
+    throw new Error("Missing required environment variable: NEXT_PUBLIC_APP_URL");
+  }
+
+  return configured;
+}
+
+/**
+ * OAuth redirect base URL: prefer the actual request host (fixes Vercel when
+ * NEXT_PUBLIC_APP_URL was wrong at build time or missing in the bundle).
+ */
+export async function getAppUrlForAuth(): Promise<string> {
+  const h = await headers();
+  const host =
+    h.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    h.get("x-vercel-forwarded-host")?.split(",")[0]?.trim() ||
+    h.get("host");
+  let proto = h.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  if (!proto) {
+    proto = process.env.VERCEL ? "https" : "http";
+  }
+
+  if (host) {
+    return `${proto}://${host}`.replace(/\/$/, "");
+  }
+
+  return appUrlFromEnv();
+}
+
 export function getAuthEnv() {
   return {
-    appUrl: getRequiredEnv("NEXT_PUBLIC_APP_URL")
+    appUrl: appUrlFromEnv()
   };
 }
 

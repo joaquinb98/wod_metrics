@@ -1,14 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { getAuthEnv, getSupabaseEnv } from "@/lib/env";
+import { getSupabaseEnv } from "@/lib/env";
 import { seedDefaultExercisesForUser } from "@/server/seed-default-exercises";
 import type { Database } from "@/types/database";
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
-  const { appUrl } = getAuthEnv();
+  const appUrl = requestUrl.origin;
   const { url, anonKey } = getSupabaseEnv();
 
   if (code) {

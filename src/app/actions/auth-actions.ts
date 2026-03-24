@@ -1,13 +1,13 @@
 "use server";
 
 import { type ActionResult, failureResult, successResult } from "@/app/actions/action-result";
-import { getAuthEnv } from "@/lib/env";
+import { getAppUrlForAuth } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function signInWithGoogleAction(): Promise<ActionResult<{ url: string }>> {
   try {
     const supabase = await createSupabaseServerClient();
-    const { appUrl } = getAuthEnv();
+    const appUrl = await getAppUrlForAuth();
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
