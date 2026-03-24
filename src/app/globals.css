@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background: radial-gradient(1200px 500px at 20% -10%, #1e293b 0%, transparent 55%),
+    radial-gradient(1000px 500px at 100% -10%, #0f172a 0%, transparent 50%),
+    linear-gradient(180deg, #0b1222 0%, #0a1020 100%);
+  color: #cbd5e1;
+}
