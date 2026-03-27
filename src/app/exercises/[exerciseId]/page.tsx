@@ -2,8 +2,7 @@ import Link from "next/link";
 import { ExerciseProgressChart } from "@/components/charts/exercise-progress-chart";
 import { SessionHistoryList } from "@/components/sessions/session-history-list";
 import { requireApprovedUserId } from "@/lib/auth/session";
-import { getExerciseHistory } from "@/server/queries/exercise-history-query";
-import { getExerciseProgress } from "@/server/queries/exercise-progress-query";
+import { getExerciseDetailPageData } from "@/server/queries/exercise-detail-page-query";
 
 type ExerciseHistoryPageProps = {
   params: Promise<{
@@ -14,10 +13,7 @@ type ExerciseHistoryPageProps = {
 export default async function ExerciseHistoryPage({ params }: ExerciseHistoryPageProps) {
   const userId = await requireApprovedUserId();
   const { exerciseId } = await params;
-  const [{ exercise, history }, progressPoints] = await Promise.all([
-    getExerciseHistory(exerciseId, userId),
-    getExerciseProgress(exerciseId, userId)
-  ]);
+  const { exercise, history, progressPoints } = await getExerciseDetailPageData(exerciseId, userId);
 
   return (
     <section className="space-y-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900/65 dark:shadow-[0_18px_45px_rgba(15,23,42,0.45)] dark:ring-slate-700/50">
