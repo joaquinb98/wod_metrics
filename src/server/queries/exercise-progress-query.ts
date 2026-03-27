@@ -1,7 +1,7 @@
 import { calculateDailyMax1Rm } from "@/lib/metrics/session-metrics";
 import { listPrLogsByExerciseId } from "@/server/repositories/pr-log-repo";
 import { listSessionsByExerciseId } from "@/server/repositories/session-repo";
-import { listSetsBySessionId } from "@/server/repositories/set-repo";
+import { listSetsGroupedBySessionIds } from "@/server/repositories/set-repo";
 
 export type ExerciseProgressPoint = {
   sessionId: string;
@@ -34,10 +34,15 @@ export async function getExerciseProgress(exerciseId: string, userId: string): P
     return a.id.localeCompare(b.id);
   });
 
+  const setsBySession = await listSetsGroupedBySessionIds(
+    chronological.map((s) => s.id),
+    userId
+  );
+
   const points: ExerciseProgressPoint[] = [];
 
   for (const session of chronological) {
-    const sets = await listSetsBySessionId(session.id, userId);
+    const sets = setsBySession.get(session.id) ?? [];
     const dailyMax1Rm = calculateDailyMax1Rm(
       sets.map((setEntry) => ({
         reps: setEntry.reps,

@@ -1,7 +1,7 @@
 import { calculateSessionMetrics } from "@/lib/metrics/session-metrics";
 import { getExerciseById } from "@/server/repositories/exercise-repo";
 import { listSessionsByExerciseId } from "@/server/repositories/session-repo";
-import { listSetsBySessionId } from "@/server/repositories/set-repo";
+import { listSetsGroupedBySessionIds } from "@/server/repositories/set-repo";
 import type { DbRow } from "@/types/database";
 
 export type ExerciseHistoryItem = {
@@ -16,25 +16,27 @@ export async function getExerciseHistory(exerciseId: string, userId: string): Pr
 }> {
   const exercise = await getExerciseById(exerciseId, userId);
   const sessions = await listSessionsByExerciseId(exerciseId, userId);
-
-  const history = await Promise.all(
-    sessions.map(async (session) => {
-      const sets = await listSetsBySessionId(session.id, userId);
-      const metrics = calculateSessionMetrics(
-        sets.map((setEntry) => ({
-          reps: setEntry.reps,
-          weight: setEntry.weight,
-          weightUnit: setEntry.weight_unit
-        }))
-      );
-
-      return {
-        session,
-        sets,
-        metrics
-      };
-    })
+  const setsBySession = await listSetsGroupedBySessionIds(
+    sessions.map((s) => s.id),
+    userId
   );
+
+  const history = sessions.map((session) => {
+    const sets = setsBySession.get(session.id) ?? [];
+    const metrics = calculateSessionMetrics(
+      sets.map((setEntry) => ({
+        reps: setEntry.reps,
+        weight: setEntry.weight,
+        weightUnit: setEntry.weight_unit
+      }))
+    );
+
+    return {
+      session,
+      sets,
+      metrics
+    };
+  });
 
   return { exercise, history };
 }

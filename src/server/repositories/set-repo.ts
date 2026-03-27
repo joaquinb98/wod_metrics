@@ -54,6 +54,45 @@ export async function listSetsBySessionId(sessionId: string, userId: string, cli
   return (data ?? []).map((setEntry) => withDefaultWeightUnit(setEntry as Partial<SetRow>));
 }
 
+/**
+ * One query for all sets on many sessions (avoids N+1 and extra auth/DB load).
+ * RLS on `set` restricts rows to the current user's sessions.
+ */
+export async function listSetsGroupedBySessionIds(
+  sessionIds: string[],
+  _userId: string,
+  client?: DbClient
+): Promise<Map<string, SetRow[]>> {
+  const unique = [...new Set(sessionIds)];
+  const grouped = new Map<string, SetRow[]>();
+  for (const id of unique) {
+    grouped.set(id, []);
+  }
+  if (unique.length === 0) {
+    return grouped;
+  }
+
+  const db = await getClient(client);
+  const { data, error } = await db
+    .from("set")
+    .select()
+    .in("session_id", unique)
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    throw new RepositoryError("Failed to fetch sets for sessions.", { cause: error });
+  }
+
+  for (const row of data ?? []) {
+    const setEntry = withDefaultWeightUnit(row as Partial<SetRow>);
+    const list = grouped.get(setEntry.session_id) ?? [];
+    list.push(setEntry);
+    grouped.set(setEntry.session_id, list);
+  }
+
+  return grouped;
+}
+
 export async function createSets(payload: SetInsert[], userId: string, client?: DbClient): Promise<SetRow[]> {
   if (payload.length === 0) {
     return [];
