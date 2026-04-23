@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { PendingLink } from "@/components/navigation/pending-link";
 import { useEffect, useMemo, useState } from "react";
 import { formatDateDdMmYyyy } from "@/lib/ui/date-format";
 import type { TrainingCalendarDay } from "@/server/queries/dashboard-query";
@@ -211,9 +211,11 @@ export function TrainingCalendarHeatmap({ days }: TrainingCalendarHeatmapProps) 
             <ul className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
               {selectedEntry.sessions.map((session, index) => (
                 <li key={session.sessionId}>
-                  <Link
+                  <PendingLink
                     href={`/exercises/${session.exerciseId}`}
                     className="block rounded-xl border border-slate-200 bg-slate-50 p-3 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800/80"
+                    contentAlign="start"
+                    contentClassName="w-full"
                   >
                     <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                       {index + 1}. {session.exerciseName}
@@ -232,7 +234,7 @@ export function TrainingCalendarHeatmap({ days }: TrainingCalendarHeatmapProps) 
                         </li>
                       ))}
                     </ul>
-                  </Link>
+                  </PendingLink>
                 </li>
               ))}
             </ul>

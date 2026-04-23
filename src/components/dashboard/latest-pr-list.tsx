@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PendingLink } from "@/components/navigation/pending-link";
 import { formatDateDdMmYyyy } from "@/lib/ui/date-format";
 import type { LatestPrItem } from "@/server/queries/dashboard-query";
 
@@ -18,9 +18,12 @@ export function LatestPrList({ items }: LatestPrListProps) {
           {items.map((item) => (
             <li key={item.id} className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200 dark:bg-slate-800/70 dark:ring-slate-700/50">
               <div className="flex items-center justify-between gap-2">
-                <Link href={`/exercises/${item.exerciseId}`} className="font-medium text-slate-900 hover:text-slate-700 dark:text-slate-100 dark:hover:text-blue-300">
+                <PendingLink
+                  href={`/exercises/${item.exerciseId}`}
+                  className="font-medium text-slate-900 hover:text-slate-700 dark:text-slate-100 dark:hover:text-blue-300"
+                >
                   {item.exerciseName}
-                </Link>
+                </PendingLink>
                 <span className="text-sm text-slate-700 dark:text-rose-300">
                   {item.rmValue.toFixed(2)} {item.rmUnit} 1RM
                 </span>

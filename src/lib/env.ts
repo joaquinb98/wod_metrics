@@ -43,8 +43,10 @@ function appUrlFromEnv(): string {
 }
 
 /**
- * OAuth redirect base URL: prefer the actual request host (fixes Vercel when
- * NEXT_PUBLIC_APP_URL was wrong at build time or missing in the bundle).
+ * OAuth `redirectTo` base URL: use the **current request origin** (Host / forwarded
+ * host) so after Google sign-in you land on the same deployment you started from
+ * (preview URL, custom domain, or production). Falls back to `appUrlFromEnv()` if
+ * headers are missing.
  */
 export async function getAppUrlForAuth(): Promise<string> {
   const h = await headers();

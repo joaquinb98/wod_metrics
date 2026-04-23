@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PendingLink } from "@/components/navigation/pending-link";
 import { SessionDeleteButton } from "@/components/sessions/session-delete-button";
 import { formatDateDdMmYyyy } from "@/lib/ui/date-format";
 import type { ExerciseHistoryItem } from "@/server/queries/exercise-history-query";
@@ -30,12 +30,12 @@ export function SessionHistoryList({ history }: SessionHistoryListProps) {
               <p className="text-sm text-slate-600 dark:text-slate-400">{item.session.comment ?? "No comment"}</p>
             </div>
             <div className="flex items-center gap-2">
-              <Link
+              <PendingLink
                 href={`/sessions/${item.session.id}/edit`}
                 className="rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 Edit session
-              </Link>
+              </PendingLink>
               <SessionDeleteButton
                 sessionId={item.session.id}
                 redirectTo={`/exercises/${item.session.exercise_id}`}

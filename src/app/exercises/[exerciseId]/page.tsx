@@ -10,6 +10,10 @@ type ExerciseHistoryPageProps = {
   }>;
 };
 
+/** No static/RSC cache for user-specific training data; avoids stale list after new sessions. */
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export default async function ExerciseHistoryPage({ params }: ExerciseHistoryPageProps) {
   const userId = await requireApprovedUserId();
   const { exerciseId } = await params;
