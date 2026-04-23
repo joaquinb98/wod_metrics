@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
+import { PendingLink } from "@/components/navigation/pending-link";
 import { deleteExerciseAction } from "@/app/actions/exercise-actions";
 import { ExerciseEditForm } from "@/components/exercises/exercise-edit-form";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -52,9 +52,12 @@ export function ExerciseRow({ exercise, onUpdated, onDeleted }: ExerciseRowProps
     <li className="rounded-xl bg-white p-3 ring-1 ring-slate-200 dark:bg-slate-900/65 dark:ring-slate-700/50">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link href={`/exercises/${exercise.id}`} className="font-medium text-slate-900 hover:text-blue-500 dark:text-slate-100 dark:hover:text-blue-300">
+          <PendingLink
+            href={`/exercises/${exercise.id}`}
+            className="font-medium text-slate-900 hover:text-blue-500 dark:text-slate-100 dark:hover:text-blue-300"
+          >
             {exercise.name}
-          </Link>
+          </PendingLink>
           <p className="text-sm text-slate-500 dark:text-slate-400">{exercise.category}</p>
         </div>
         <div className="flex items-center gap-2">
