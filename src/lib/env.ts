@@ -43,20 +43,14 @@ function appUrlFromEnv(): string {
 }
 
 /**
- * OAuth `redirectTo` base URL: use the **current request origin** (Host / forwarded
- * host) so after Google sign-in you land on the same deployment you started from
- * (preview URL, custom domain, or production). Falls back to `appUrlFromEnv()` if
- * headers are missing.
+ * OAuth redirect base URL: use the current request host (previews, custom domains, localhost).
  */
 export async function getAppUrlForAuth(): Promise<string> {
   const h = await headers();
   const directHost = h.get("host")?.split(",")[0]?.trim();
   const forwardedHost =
-    h.get("x-forwarded-host")?.split(",")[0]?.trim() ||
-    h.get("x-vercel-forwarded-host")?.split(",")[0]?.trim();
+    h.get("x-forwarded-host")?.split(",")[0]?.trim() || h.get("x-vercel-forwarded-host")?.split(",")[0]?.trim();
 
-  // Prefer the real browser host for local dev. Proxies / `vercel dev` can set
-  // x-forwarded-host to production while Host is still localhost:3000.
   const host =
     directHost && (directHost.includes("localhost") || directHost.includes("127.0.0.1"))
       ? directHost

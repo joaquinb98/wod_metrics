@@ -4,7 +4,8 @@ import { PendingLink } from "@/components/navigation/pending-link";
 
 const navItems = [
   { href: "/exercises" as const, label: "Exercises" },
-  { href: "/sessions/new" as const, label: "Session Entry" }
+  { href: "/sessions/new" as const, label: "Session Entry" },
+  { href: "/vfuae" as const, label: "VFUAE" }
 ];
 
 const linkClass =
