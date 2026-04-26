@@ -1,7 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { VfuaeWodEntry } from "@/lib/vfuae/parse-wod-page";
+
+const DEFAULT_PROGRAM = "VogueFit";
+
+/** Local calendar day as dd/mm/yyyy (matches VFUAE page). */
+function localTodayDdMmYyyy(): string {
+  const n = new Date();
+  const d = String(n.getDate()).padStart(2, "0");
+  const m = String(n.getMonth() + 1).padStart(2, "0");
+  const y = n.getFullYear();
+  return `${d}/${m}/${y}`;
+}
 
 type VfuaeApiResponse = {
   totalBlocks: number;
@@ -31,6 +42,7 @@ export function VfuaeWodClient() {
   const [location, setLocation] = useState("");
   const [date, setDate] = useState("");
   const [showNoMatch, setShowNoMatch] = useState(false);
+  const defaultsAppliedRef = useRef(false);
 
   const fetchVfuae = useCallback(
     async (withFilter?: { program: string; location: string; date: string }) => {
@@ -81,6 +93,34 @@ export function VfuaeWodClient() {
   useEffect(() => {
     void fetchVfuae();
   }, [fetchVfuae]);
+
+  /** After first options load: VogueFit, Yas Marina, today (or latest in snapshot) — then fetch that WOD automatically. */
+  useEffect(() => {
+    if (loading || defaultsAppliedRef.current) {
+      return;
+    }
+    if (!data.programs.length || !data.locations.length || !data.dates.length) {
+      return;
+    }
+    const programValue = data.programs.includes(DEFAULT_PROGRAM) ? DEFAULT_PROGRAM : "";
+    const locationValue = data.locations.find((l) => l.toLowerCase().includes("yas marina")) ?? "";
+    const today = localTodayDdMmYyyy();
+    const dateValue = data.dates.includes(today) ? today : (data.dates[data.dates.length - 1] ?? "");
+
+    if (programValue) {
+      setProgram(programValue);
+    }
+    if (locationValue) {
+      setLocation(locationValue);
+    }
+    if (dateValue) {
+      setDate(dateValue);
+    }
+    if (programValue && locationValue && dateValue) {
+      void fetchVfuae({ program: programValue, location: locationValue, date: dateValue });
+    }
+    defaultsAppliedRef.current = true;
+  }, [loading, data.programs, data.locations, data.dates, fetchVfuae]);
 
   const canLoad = Boolean(program && location && date);
   const showResults = data.entries.length > 0;
