@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { VfuaeWodEntry } from "@/lib/vfuae/parse-wod-page";
+import { WodLoadSuggestions } from "@/components/vfuae/wod-load-suggestions";
 
 const DEFAULT_PROGRAM = "VogueFit";
 
@@ -124,6 +125,10 @@ export function VfuaeWodClient() {
 
   const canLoad = Boolean(program && location && date);
   const showResults = data.entries.length > 0;
+  const wodTextForAnalysis = useMemo(
+    () => (showResults ? data.entries.map((e) => e.body).join("\n\n---\n\n") : ""),
+    [data.entries, showResults]
+  );
 
   return (
     <div className="space-y-6">
@@ -260,6 +265,7 @@ export function VfuaeWodClient() {
               <div className="whitespace-pre-wrap text-sm text-slate-800 dark:text-slate-200">{entry.body}</div>
             </article>
           ))}
+          <WodLoadSuggestions wodText={wodTextForAnalysis} />
         </div>
       ) : null}
     </div>
