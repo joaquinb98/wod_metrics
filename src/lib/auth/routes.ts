@@ -1,5 +1,5 @@
 const AUTH_ROUTES = ["/login"] as const;
-const PROTECTED_ROUTE_PREFIXES = ["/dashboard", "/exercises", "/sessions", "/settings", "/profile"] as const;
+const PROTECTED_ROUTE_PREFIXES = ["/dashboard", "/exercises", "/sessions", "/settings", "/profile", "/vfuae"] as const;
 const ADMIN_ROUTE_PREFIXES = ["/admin"] as const;
 const PENDING_ROUTE = "/pending-approval" as const;
 

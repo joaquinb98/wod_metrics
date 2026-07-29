@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "upload-wodbuster": "tsx data/wodbuster/upload_wodbuster.ts",
+    "scrape-vfuae": "tsx scripts/scrape-vfuae-wod.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -14,6 +15,7 @@
   "dependencies": {
     "@supabase/ssr": "latest",
     "@supabase/supabase-js": "latest",
+    "cheerio": "^1.2.0",
     "next": "latest",
     "react": "latest",
     "react-dom": "latest",
@@ -21,7 +23,6 @@
     "zod": "latest"
   },
   "devDependencies": {
-    "tsx": "^4.19.2",
     "@playwright/test": "^1.58.2",
     "@tailwindcss/postcss": "latest",
     "@types/node": "latest",
@@ -29,6 +30,7 @@
     "@types/react-dom": "latest",
     "postcss": "latest",
     "tailwindcss": "latest",
+    "tsx": "^4.19.2",
     "typescript": "latest",
     "vitest": "latest"
   }
