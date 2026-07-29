@@ -12,6 +12,8 @@ type LlmItem = {
   singlePercent?: number;
   percentMin?: number;
   percentMax?: number;
+  impliedPercentMin?: number;
+  impliedPercentMax?: number;
   rpe?: number;
   rawSnippet: string;
 };
@@ -95,8 +97,9 @@ export function WodLoadSuggestions({ wodText }: { wodText: string }) {
     <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900/30">
       <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">WOD load from 1RM</h3>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-        An LLM reads the WOD, looks for %1RM, matches your exercises, and when you have a PR, shows the load in kg and
-        lb (lower and upper bounds for ranges). Requires{" "}
+        An LLM reads the WOD, looks for %1RM or implicit intensity cues (e.g. "build to a heavy 5", "find your 5RM"),
+        matches your exercises, and when you have a PR, shows the load in kg and lb (lower and upper bounds for ranges).
+        Requires{" "}
         <code className="rounded bg-slate-100 px-1 text-xs dark:bg-slate-800">OPENAI_API_KEY</code> on the server.
       </p>
       <div className="mt-3">
@@ -121,10 +124,17 @@ export function WodLoadSuggestions({ wodText }: { wodText: string }) {
               key={`${r.llm.exerciseMention}-${i}`}
               className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-600/60 dark:bg-slate-900/40"
             >
-              <div className="font-medium text-slate-900 dark:text-slate-100">
-                {r.exercise ? r.exercise.name : r.llm.exerciseMention}
-                {r.exercise ? (
-                  <span className="ml-2 font-normal text-slate-500">({r.llm.exerciseMention})</span>
+              <div className="flex flex-wrap items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
+                <span>
+                  {r.exercise ? r.exercise.name : r.llm.exerciseMention}
+                  {r.exercise ? (
+                    <span className="ml-2 font-normal text-slate-500">({r.llm.exerciseMention})</span>
+                  ) : null}
+                </span>
+                {r.llm.loadIntent === "implicit_heavy" ? (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                    estimated range
+                  </span>
                 ) : null}
               </div>
               <SuggestedResult row={r} />
@@ -136,7 +146,9 @@ export function WodLoadSuggestions({ wodText }: { wodText: string }) {
           ))}
         </ul>
       ) : rows && rows.length === 0 && !err ? (
-        <p className="mt-3 text-sm text-slate-500">No %1RM blocks found, or the text is empty.</p>
+        <p className="mt-3 text-sm text-slate-500">
+          No load prescriptions found (no explicit %1RM nor implicit heavy/max cues), or the text is empty.
+        </p>
       ) : null}
     </section>
   );

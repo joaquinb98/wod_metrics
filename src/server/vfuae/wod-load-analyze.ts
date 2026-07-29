@@ -19,14 +19,25 @@ export type SuggestedLoadRow = {
 const SYSTEM = `You are a strength / CrossFit WOD parser. The user will paste a WOD text and a JSON array of their exercises (id, name, category: weightlifting | gym | gymnastics).
 
 Task:
-1) Find lines that imply a working weight from a 1-rep max or similar: percentages of 1RM (e.g. "65-70%", "at 80% 1RM", "3x5 @ 75%"), or similar strength prescriptions.
-2) Ignore pure conditioning / metcon with fixed gear ("50/35 lb DB", calories, runs) UNLESS a %1RM is also given for a lift in the same line.
+1) Find lines that imply a working weight from a 1-rep max or similar: explicit percentages of 1RM (e.g. "65-70%", "at 80% 1RM", "3x5 @ 75%"), OR implicit heavy/max prescriptions without a percentage (e.g. "build to a heavy 5", "find your 5RM", "work up to a max", "heavy triples", "build to a heavy set of 3").
+2) Ignore pure conditioning / metcon with fixed gear ("50/35 lb DB", calories, runs) UNLESS a load prescription is also given for a lift in the same line.
 3) For each distinct strength prescription, return one item with loadIntent, optional percentMin/percentMax/singlePercent, and the exercise as written in the WOD (exerciseMention).
 4) Match exerciseMention to at most ONE catalog exercise by id (matchedExerciseId) when the name clearly refers to the same lift (e.g. "Back Squat" -> user exercise "Back Squat" or "Barbell Back Squat"). If unsure, set matchedExerciseId to null and matchConfidence to "low" or "none".
-5) needsUser1Rm is true when loadIntent is percent_1rm or percent_1rm_range and a % value is present.
-6) For gymnastics (bodyweight) or conditioning without %1RM, set loadIntent and needsUser1Rm false appropriately.
+5) needsUser1Rm is true when loadIntent is percent_1rm, percent_1rm_range, OR implicit_heavy AND a matched exercise exists.
+6) For gymnastics (bodyweight) or conditioning without load prescription, set loadIntent and needsUser1Rm false appropriately.
+7) For implicit_heavy, set loadIntent to "implicit_heavy" and estimate a % range from the rep scheme using these guidelines:
+   - 1RM / max single: impliedPercentMin=97, impliedPercentMax=100
+   - heavy 2 / 2RM: impliedPercentMin=93, impliedPercentMax=97
+   - heavy 3 / 3RM: impliedPercentMin=88, impliedPercentMax=93
+   - heavy 4: impliedPercentMin=86, impliedPercentMax=90
+   - heavy 5 / 5RM: impliedPercentMin=82, impliedPercentMax=87
+   - heavy 6: impliedPercentMin=80, impliedPercentMax=85
+   - heavy 8: impliedPercentMin=75, impliedPercentMax=80
+   - heavy 10 / 10RM: impliedPercentMin=70, impliedPercentMax=75
+   - "build to a heavy set" (rep count unknown): impliedPercentMin=80, impliedPercentMax=90
+   DO NOT fill percentMin/percentMax/singlePercent for implicit_heavy items — use impliedPercentMin/impliedPercentMax instead.
 
-Each item fields: exerciseMention (string), matchedExerciseId (uuid string or null), matchConfidence (high|medium|low|none), loadIntent (percent_1rm | percent_1rm_range | rpe | bodyweight | fixed_load | conditioning | unclear | none), percentMin, percentMax, singlePercent, rpe, rawSnippet, needsUser1Rm (boolean). Use singlePercent for one percentage; use percentMin and percentMax together for a range.
+Each item fields: exerciseMention (string), matchedExerciseId (uuid string or null), matchConfidence (high|medium|low|none), loadIntent (percent_1rm | percent_1rm_range | implicit_heavy | rpe | bodyweight | fixed_load | conditioning | unclear | none), percentMin, percentMax, singlePercent, rpe, impliedPercentMin, impliedPercentMax, rawSnippet, needsUser1Rm (boolean). Use singlePercent for one explicit percentage; use percentMin and percentMax together for an explicit range. Use impliedPercentMin/impliedPercentMax only for implicit_heavy.
 
 Output MUST be valid JSON only, matching: { "items": [ ... ] }`;
 
@@ -77,22 +88,29 @@ async function callOpenAiForWod(wodText: string, exercisePayload: { id: string; 
   return wodLlmResponseSchema.parse(parsed);
 }
 
-function effectivePercents(item: WodLlmItem): { min: number; max: number } | null {
+function effectivePercents(item: WodLlmItem): { min: number; max: number; implicit: boolean } | null {
+  if (item.loadIntent === "implicit_heavy") {
+    if (item.impliedPercentMin != null && item.impliedPercentMax != null) {
+      return { min: item.impliedPercentMin, max: item.impliedPercentMax, implicit: true };
+    }
+    // fallback if LLM forgot to fill implied fields
+    return { min: 80, max: 90, implicit: true };
+  }
   if (item.loadIntent === "percent_1rm" && item.singlePercent != null) {
-    return { min: item.singlePercent, max: item.singlePercent };
+    return { min: item.singlePercent, max: item.singlePercent, implicit: false };
   }
   if (item.loadIntent === "percent_1rm_range" && item.percentMin != null && item.percentMax != null) {
-    return { min: item.percentMin, max: item.percentMax };
+    return { min: item.percentMin, max: item.percentMax, implicit: false };
   }
   if (item.loadIntent === "percent_1rm" && item.percentMin != null) {
-    return { min: item.percentMin, max: item.percentMin };
+    return { min: item.percentMin, max: item.percentMin, implicit: false };
   }
   // Range intent may still send a single value or symmetric bounds
   if (item.loadIntent === "percent_1rm_range" && item.singlePercent != null) {
-    return { min: item.singlePercent, max: item.singlePercent };
+    return { min: item.singlePercent, max: item.singlePercent, implicit: false };
   }
   if (item.percentMin != null && item.percentMax != null) {
-    return { min: item.percentMin, max: item.percentMax };
+    return { min: item.percentMin, max: item.percentMax, implicit: false };
   }
   return null;
 }
@@ -140,8 +158,10 @@ export async function analyzeWodLoadsForUser(userId: string, wodText: string): P
         note = "RPE-style prescription: use your usual RPE table or feel.";
       } else if (llm.loadIntent === "fixed_load") {
         note = "Fixed load in the WOD (e.g. DB/RX); not from your 1RM log.";
+      } else if (llm.loadIntent === "implicit_heavy") {
+        note = "Implicit heavy prescription detected but no matching exercise found in your catalog.";
       } else {
-        note = "No %1RM line to map from this WOD, or the model did not mark it as a percentage.";
+        note = "No load prescription found for this exercise, or the model could not map it.";
       }
       out.push({
         llm,
@@ -195,13 +215,18 @@ export async function analyzeWodLoadsForUser(userId: string, wodText: string): P
     const suggestedKg = (bestOneRmKg * p.min) / 100;
     const suggestedKgMax = p.min === p.max ? null : (bestOneRmKg * p.max) / 100;
 
+    const pLabel = p.min === p.max ? `${p.min}%` : `${p.min}–${p.max}%`;
+    const note = p.implicit
+      ? `Estimated range for "${llm.rawSnippet.slice(0, 60)}" (≈ ${pLabel} of 1RM based on rep scheme). Adjust to feel.`
+      : `From best logged 1RM in PR history × ${pLabel}.`;
+
     out.push({
       llm,
       exercise,
       bestOneRmKg,
       suggestedKg: Math.round(suggestedKg * 10) / 10,
       suggestedKgMax: suggestedKgMax == null ? null : Math.round(suggestedKgMax * 10) / 10,
-      note: `From best logged 1RM (kg) in PR history × ${p.min}${p.min === p.max ? "" : `–${p.max}`}%.`
+      note
     });
   }
 

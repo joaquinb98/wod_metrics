@@ -18,6 +18,8 @@ export const wodLlmItemSchema = z.object({
   /**
    * percent_1rm: single % of 1RM
    * percent_1rm_range: e.g. 65-70%
+   * implicit_heavy: no explicit %, but language implies near-max intensity
+   *   (e.g. "build to a heavy 5", "find your 5RM", "heavy triples", "work up to a max")
    * rpe: RPE or @10 style where % cannot be derived without tables
    * bodyweight: air squat, etc.
    * fixed_load: e.g. "50/35 lb DB" — no 1RM from our log
@@ -27,6 +29,7 @@ export const wodLlmItemSchema = z.object({
   loadIntent: z.enum([
     "percent_1rm",
     "percent_1rm_range",
+    "implicit_heavy",
     "rpe",
     "bodyweight",
     "fixed_load",
@@ -39,6 +42,12 @@ export const wodLlmItemSchema = z.object({
   /** When a single % is given, e.g. 80% */
   singlePercent: optionalNumber(0, 200),
   rpe: optionalNumber(0, 10),
+  /**
+   * For implicit_heavy: LLM-estimated % range based on rep scheme.
+   * E.g. "heavy 5" → impliedPercentMin=82, impliedPercentMax=88
+   */
+  impliedPercentMin: optionalNumber(0, 200),
+  impliedPercentMax: optionalNumber(0, 200),
   /** Relevant WOD line(s) */
   rawSnippet: z.string(),
   /** True if estimated kg could be derived from % × user 1RM (when 1RM exists) */
