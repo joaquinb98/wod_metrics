@@ -68,6 +68,49 @@ export async function listSessionsByExerciseId(
   return (data ?? []) as SessionRow[];
 }
 
+export async function listSessionsByExerciseIds(
+  exerciseIds: string[],
+  userId: string,
+  client?: DbClient
+): Promise<SessionRow[]> {
+  if (exerciseIds.length === 0) {
+    return [];
+  }
+
+  const db = await getClient(client);
+  const uniqueExerciseIds = [...new Set(exerciseIds)];
+  const { data, error } = await db
+    .from("session")
+    .select()
+    .eq("user_id", userId)
+    .in("exercise_id", uniqueExerciseIds)
+    .order("date", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw new RepositoryError("Failed to list sessions for exercises.", { cause: error });
+  }
+
+  return (data ?? []) as SessionRow[];
+}
+
+export async function listRecentSessions(userId: string, limit = 20, client?: DbClient): Promise<SessionRow[]> {
+  const db = await getClient(client);
+  const { data, error } = await db
+    .from("session")
+    .select()
+    .eq("user_id", userId)
+    .order("date", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    throw new RepositoryError("Failed to list recent sessions.", { cause: error });
+  }
+
+  return (data ?? []) as SessionRow[];
+}
+
 export async function updateSession(
   sessionId: string,
   payload: Omit<SessionUpdate, "user_id">,
