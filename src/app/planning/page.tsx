@@ -5,14 +5,22 @@ export default async function PlanningPage() {
   await requireApprovedUserId();
 
   return (
-    <section className="flex flex-col gap-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900/65 dark:shadow-[0_18px_45px_rgba(15,23,42,0.45)] dark:ring-slate-700/50" style={{ minHeight: "70vh" }}>
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">Planning</h1>
-        <p className="mt-2 text-slate-600 dark:text-slate-400">
-          AI-powered training assistant. Generate personalized WODs, get improvement advice, and analyze your progress using your real data.
-        </p>
+    <section className="app-panel flex min-h-[calc(100vh-9rem)] flex-col overflow-hidden">
+      <div className="border-b border-slate-200/80 px-5 py-5 dark:border-white/[0.07] sm:px-7">
+        <div className="flex items-start gap-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-cyan-400 text-lg font-black text-white shadow-lg shadow-blue-600/20">
+            AI
+          </div>
+          <div>
+            <p className="page-eyebrow">Personalized intelligence</p>
+            <h1 className="mt-1 text-xl font-black tracking-tight text-slate-950 dark:text-white">AI Coach</h1>
+            <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">
+              Programming and insights grounded in your real training history.
+            </p>
+          </div>
+        </div>
       </div>
-      <div className="flex-1">
+      <div className="min-h-0 flex-1 p-4 sm:p-6">
         <PlanningChatClient />
       </div>
     </section>

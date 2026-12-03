@@ -28,16 +28,18 @@ export function MonthlySessionsChart({ data }: MonthlySessionsChartProps) {
 
   if (!isMounted) {
     return (
-      <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900/65 dark:shadow-[0_18px_45px_rgba(15,23,42,0.45)] dark:ring-slate-700/50">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Monthly Sessions</h2>
+      <section className="app-panel p-5">
+        <p className="page-eyebrow">Consistency</p>
+        <h2 className="mt-1 text-lg font-bold text-slate-950 dark:text-white">Monthly sessions</h2>
         <div className="mt-4 h-64 w-full" />
       </section>
     );
   }
 
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900/65 dark:shadow-[0_18px_45px_rgba(15,23,42,0.45)] dark:ring-slate-700/50">
-      <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Monthly Sessions</h2>
+    <section className="app-panel p-5">
+      <p className="page-eyebrow">Consistency</p>
+      <h2 className="mt-1 text-lg font-bold text-slate-950 dark:text-white">Monthly sessions</h2>
       <div className="mt-4 h-64 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data}>

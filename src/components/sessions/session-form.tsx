@@ -83,7 +83,7 @@ export function SessionForm({ exercises, initialExerciseId }: SessionFormProps) 
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="grid gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200 dark:bg-slate-900/65 dark:ring-slate-700/50 sm:grid-cols-3">
+      <div className="grid gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-white/[0.07] dark:bg-white/[0.025] sm:grid-cols-3">
         <label>
           <span className="mb-1 block text-sm text-slate-700 dark:text-slate-400">Exercise</span>
           <select
@@ -153,7 +153,7 @@ export function SessionForm({ exercises, initialExerciseId }: SessionFormProps) 
         <button
           type="submit"
           disabled={!canSubmit || isPending}
-          className="rounded-xl bg-blue-500 px-4 py-2 text-sm font-medium text-white hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isPending ? "Saving..." : "Save session"}
         </button>

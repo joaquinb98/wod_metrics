@@ -49,16 +49,16 @@ export function ExerciseRow({ exercise, onUpdated, onDeleted }: ExerciseRowProps
   }
 
   return (
-    <li className="rounded-xl bg-white p-3 ring-1 ring-slate-200 dark:bg-slate-900/65 dark:ring-slate-700/50">
+    <li className="rounded-2xl border border-slate-200/80 bg-white/70 p-3 dark:border-white/[0.07] dark:bg-white/[0.025]">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <PendingLink
             href={`/exercises/${exercise.id}`}
-            className="font-medium text-slate-900 hover:text-blue-500 dark:text-slate-100 dark:hover:text-blue-300"
+            className="font-semibold text-slate-900 hover:text-blue-500 dark:text-slate-100 dark:hover:text-blue-300"
           >
             {exercise.name}
           </PendingLink>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{exercise.category}</p>
+          <p className="mt-0.5 text-xs font-medium capitalize text-slate-500 dark:text-slate-400">{exercise.category}</p>
         </div>
         <div className="flex items-center gap-2">
           <button

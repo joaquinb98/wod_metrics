@@ -42,6 +42,8 @@ export default async function RootLayout({ children }: RootLayoutProps) {
     }
   }
 
+  const hasAppShell = Boolean(user && appUser?.status === "approved");
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body suppressHydrationWarning className="min-h-screen text-slate-900 dark:text-slate-200">
@@ -64,7 +66,15 @@ export default async function RootLayout({ children }: RootLayoutProps) {
           isAdmin={appUser?.role === "admin"}
           isApproved={appUser?.status === "approved"}
         />
-        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">{children}</main>
+        <main
+          className={`w-full px-4 py-5 sm:px-6 sm:py-7 ${
+            hasAppShell
+              ? "mx-auto max-w-[1440px] pb-24 lg:ml-64 lg:max-w-[calc(100%-16rem)] lg:px-8 lg:pb-8 xl:px-10"
+              : "mx-auto max-w-7xl"
+          }`}
+        >
+          {children}
+        </main>
         <RegisterServiceWorker />
       </body>
     </html>

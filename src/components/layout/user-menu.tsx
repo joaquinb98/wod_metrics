@@ -9,6 +9,7 @@ type UserMenuProps = {
   email: string | null | undefined;
   displayName: string | null;
   avatarUrl: string | null;
+  showLabel?: boolean;
 };
 
 function initialsFromName(value: string) {
@@ -27,7 +28,7 @@ function initialsFromName(value: string) {
     .join("");
 }
 
-export function UserMenu({ email, displayName, avatarUrl }: UserMenuProps) {
+export function UserMenu({ email, displayName, avatarUrl, showLabel = false }: UserMenuProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -63,17 +64,29 @@ export function UserMenu({ email, displayName, avatarUrl }: UserMenuProps) {
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
-        className="h-9 w-9 overflow-hidden rounded-full bg-slate-200 shadow-sm ring-1 ring-slate-300 transition hover:brightness-95 dark:bg-slate-700 dark:ring-slate-600"
+        className={`flex items-center text-left transition hover:brightness-95 ${
+          showLabel
+            ? "w-full gap-3 rounded-xl bg-slate-100 p-2 dark:bg-white/[0.05]"
+            : "h-9 w-9 overflow-hidden rounded-full bg-slate-200 shadow-sm ring-1 ring-slate-300 dark:bg-slate-700 dark:ring-slate-600"
+        }`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Open user menu"
       >
-        {avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={avatarUrl} alt="User avatar" className="h-full w-full object-cover" />
-        ) : (
-          <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{initials}</span>
-        )}
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-200 ring-1 ring-slate-300 dark:bg-slate-700 dark:ring-slate-600">
+          {avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatarUrl} alt="User avatar" className="h-full w-full object-cover" />
+          ) : (
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{initials}</span>
+          )}
+        </span>
+        {showLabel ? (
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{label}</span>
+            <span className="block truncate text-xs text-slate-500 dark:text-slate-500">{email}</span>
+          </span>
+        ) : null}
       </button>
 
       {open ? (

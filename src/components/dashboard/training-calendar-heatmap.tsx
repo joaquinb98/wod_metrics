@@ -106,10 +106,11 @@ export function TrainingCalendarHeatmap({ days }: TrainingCalendarHeatmapProps) 
   }
 
   return (
-    <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900/65 dark:ring-slate-700/50">
+    <section className="app-panel p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Training Calendar</h2>
+          <p className="page-eyebrow">Daily activity</p>
+          <h2 className="mt-1 text-lg font-bold text-slate-950 dark:text-white">Training calendar</h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">{monthLabelText} · Higher intensity means more total daily volume.</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">

@@ -45,8 +45,9 @@ export function ExercisesTrainedDonut({ segments }: ExercisesTrainedDonutProps) 
 
   if (segments.length === 0) {
     return (
-      <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900/65 dark:shadow-[0_18px_45px_rgba(15,23,42,0.45)] dark:ring-slate-700/50">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Exercises Trained</h2>
+      <section className="app-panel p-5">
+        <p className="page-eyebrow">Training balance</p>
+        <h2 className="mt-1 text-lg font-bold text-slate-950 dark:text-white">Exercises trained</h2>
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No session data yet to render exercise distribution.</p>
       </section>
     );
@@ -54,16 +55,18 @@ export function ExercisesTrainedDonut({ segments }: ExercisesTrainedDonutProps) 
 
   if (!isMounted) {
     return (
-      <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900/65 dark:shadow-[0_18px_45px_rgba(15,23,42,0.45)] dark:ring-slate-700/50">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Exercises Trained</h2>
+      <section className="app-panel p-5">
+        <p className="page-eyebrow">Training balance</p>
+        <h2 className="mt-1 text-lg font-bold text-slate-950 dark:text-white">Exercises trained</h2>
         <div className="mt-4 h-72 w-full" />
       </section>
     );
   }
 
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900/65 dark:shadow-[0_18px_45px_rgba(15,23,42,0.45)] dark:ring-slate-700/50">
-      <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Exercises Trained</h2>
+    <section className="app-panel p-5">
+      <p className="page-eyebrow">Training balance</p>
+      <h2 className="mt-1 text-lg font-bold text-slate-950 dark:text-white">Exercises trained</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Session share by exercise across all logged sessions.</p>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">

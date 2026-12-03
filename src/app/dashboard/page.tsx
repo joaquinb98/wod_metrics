@@ -6,6 +6,8 @@ import { InactiveExercises } from "@/components/dashboard/inactive-exercises";
 import { LatestPrList } from "@/components/dashboard/latest-pr-list";
 import { SummaryCards } from "@/components/dashboard/summary-cards";
 import { TrainingCalendarHeatmap } from "@/components/dashboard/training-calendar-heatmap";
+import { PendingLink } from "@/components/navigation/pending-link";
+import { ArrowRightIcon, PlusIcon, SparklesIcon } from "@/components/ui/app-icons";
 import { requireApprovedUserId } from "@/lib/auth/session";
 import { getDashboardData } from "@/server/queries/dashboard-query";
 
@@ -24,10 +26,36 @@ export default async function DashboardPage() {
     (data?.trainingCalendar.length ?? 0) > 0 || (data?.monthlySessions.some((entry) => entry.sessionCount > 0) ?? false);
 
   return (
-    <div className="space-y-5">
-      <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900/65 dark:shadow-[0_18px_45px_rgba(15,23,42,0.45)] dark:ring-slate-700/50">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">Dashboard</h1>
-        <p className="mt-2 text-slate-600 dark:text-slate-400">Training summary from live database aggregates.</p>
+    <div className="space-y-6">
+      <section className="app-panel relative overflow-hidden px-5 py-6 sm:px-7 sm:py-8">
+        <div className="absolute inset-y-0 right-0 hidden w-2/5 bg-gradient-to-l from-blue-500/10 to-transparent sm:block" />
+        <div className="absolute -right-20 -top-32 h-72 w-72 rounded-full border-[40px] border-cyan-400/[0.05]" />
+        <div className="relative flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="page-eyebrow">Performance overview</p>
+            <h1 className="page-title mt-2">Train with purpose.</h1>
+            <p className="mt-3 max-w-xl text-sm leading-6 text-slate-600 dark:text-slate-400">
+              Track your workload, spot momentum, and make every session count.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <PendingLink
+              href="/planning"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-blue-300 hover:text-blue-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-cyan-400/40 dark:hover:text-cyan-300"
+            >
+              <SparklesIcon className="h-4 w-4" />
+              Ask AI Coach
+            </PendingLink>
+            <PendingLink
+              href="/sessions/new"
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500"
+            >
+              <PlusIcon className="h-4 w-4" />
+              Log workout
+              <ArrowRightIcon className="h-4 w-4" />
+            </PendingLink>
+          </div>
+        </div>
       </section>
 
       {warning ? (
@@ -46,16 +74,17 @@ export default async function DashboardPage() {
             mostTrainedExercise={data?.mostTrainedExercise ?? null}
           />
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-2">
             <MonthlyVolumeChart data={data?.monthlyVolume ?? []} />
             <MonthlySessionsChart data={data?.monthlySessions ?? []} />
           </div>
 
-          <ExercisesTrainedDonut segments={data?.exercisesTrainedSegments ?? []} />
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <LatestPrList items={data?.latestPrs ?? []} />
-            <InactiveExercises items={data?.inactiveExercises ?? []} />
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
+            <ExercisesTrainedDonut segments={data?.exercisesTrainedSegments ?? []} />
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+              <LatestPrList items={data?.latestPrs ?? []} />
+              <InactiveExercises items={data?.inactiveExercises ?? []} />
+            </div>
           </div>
 
           <TrainingCalendarHeatmap days={data?.trainingCalendar ?? []} />

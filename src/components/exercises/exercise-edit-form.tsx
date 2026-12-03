@@ -39,7 +39,7 @@ export function ExerciseEditForm({ exercise, onSaved, onCancel }: ExerciseEditFo
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-2 rounded-xl border border-slate-300 bg-slate-50 p-3 sm:grid-cols-4 dark:border-slate-700 dark:bg-slate-900/60">
+    <form onSubmit={handleSubmit} className="grid gap-3 rounded-xl border border-slate-300 bg-slate-50 p-3 sm:grid-cols-4 dark:border-slate-700 dark:bg-slate-900/60">
       <input
         type="text"
         required

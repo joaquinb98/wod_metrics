@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SendIcon, SparklesIcon } from "@/components/ui/app-icons";
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -8,30 +9,31 @@ type ChatMessage = {
 };
 
 const SUGGESTED_PROMPTS = [
-  "Generate a strength WOD for today",
-  "Give me a gymnastics + weightlifting WOD",
-  "How can I improve my Clean and Jerk?",
-  "My Squat is stalled — what should I do?",
-  "Analyze my weak points",
-  "What exercises have I been neglecting?",
+  { title: "Build today’s WOD", prompt: "Generate a strength WOD for today" },
+  { title: "Create a mixed session", prompt: "Give me a gymnastics + weightlifting WOD" },
+  { title: "Improve a skill", prompt: "How can I improve my Clean and Jerk?" },
+  { title: "Break a plateau", prompt: "My Squat is stalled — what should I do?" },
+  { title: "Find weak points", prompt: "Analyze my weak points" },
+  { title: "Review consistency", prompt: "What exercises have I been neglecting?" }
 ];
 
 function MessageBubble({ message }: { message: ChatMessage }) {
   const isUser = message.role === "user";
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
+      {!isUser ? (
+        <span className="mr-2 mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-cyan-400 text-white">
+          <SparklesIcon className="h-4 w-4" />
+        </span>
+      ) : null}
       <div
-        className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+        className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[78%] ${
           isUser
-            ? "bg-blue-600 text-white"
-            : "bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+            ? "rounded-br-md bg-blue-600 text-white shadow-lg shadow-blue-600/10"
+            : "rounded-bl-md border border-slate-200/80 bg-slate-50/80 text-slate-900 dark:border-white/[0.07] dark:bg-white/[0.045] dark:text-slate-100"
         }`}
       >
-        {isUser ? (
-          <p className="whitespace-pre-wrap">{message.content}</p>
-        ) : (
-          <MarkdownMessage content={message.content} />
-        )}
+        {isUser ? <p className="whitespace-pre-wrap">{message.content}</p> : <MarkdownMessage content={message.content} />}
       </div>
     </div>
   );
@@ -169,7 +171,12 @@ export function PlanningChatClient() {
 
       setMessages([...nextMessages, { role: "assistant", content: json.reply ?? "" }]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Request failed");
+      const message = e instanceof Error ? e.message : "Request failed";
+      setError(
+        message.includes("OPENAI_API_KEY") || message.includes("disabled")
+          ? "AI Coach is temporarily unavailable. Please try again later."
+          : message
+      );
     } finally {
       setLoading(false);
     }
@@ -185,36 +192,44 @@ export function PlanningChatClient() {
   const isEmpty = messages.length === 0;
 
   return (
-    <div className="flex h-full flex-col gap-4">
+    <div className="flex h-full min-h-[520px] flex-col gap-4">
       {isEmpty ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 py-8">
-          <div className="text-center">
-            <p className="text-slate-500 dark:text-slate-400 text-sm">
-              Your personalized training assistant. Uses your real PR data and session history to generate WODs, give improvement advice, and identify weak points.
+        <div className="flex flex-1 flex-col items-center justify-center gap-7 py-6 sm:py-10">
+          <div className="max-w-xl text-center">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-cyan-300">
+              <SparklesIcon className="h-7 w-7" />
+            </span>
+            <h2 className="mt-4 text-xl font-black tracking-tight text-slate-950 dark:text-white">What are we working on?</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
+              Build a session, analyze your progress, or ask for coaching grounded in your logged training data.
             </p>
           </div>
-          <div className="flex flex-wrap justify-center gap-2 max-w-2xl">
-            {SUGGESTED_PROMPTS.map((prompt) => (
+          <div className="grid w-full max-w-2xl gap-2 sm:grid-cols-2">
+            {SUGGESTED_PROMPTS.map((suggestion) => (
               <button
-                key={prompt}
+                key={suggestion.prompt}
                 type="button"
-                onClick={() => void sendMessage(prompt)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 transition hover:bg-slate-100 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                onClick={() => void sendMessage(suggestion.prompt)}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white/70 px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:-translate-y-0.5 hover:border-blue-300 hover:text-blue-600 hover:shadow-md dark:border-white/[0.08] dark:bg-white/[0.035] dark:text-slate-300 dark:hover:border-cyan-400/30 dark:hover:text-cyan-300"
               >
-                {prompt}
+                {suggestion.title}
+                <span className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-current">→</span>
               </button>
             ))}
           </div>
         </div>
       ) : (
-        <div className="flex-1 space-y-3 overflow-y-auto py-2">
+        <div className="flex-1 space-y-4 overflow-y-auto px-1 py-2">
           {messages.map((msg, i) => (
             <MessageBubble key={i} message={msg} />
           ))}
           {loading && (
             <div className="flex justify-start">
-              <div className="rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                <span className="animate-pulse">Thinking…</span>
+              <span className="mr-2 mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-cyan-400 text-white">
+                <SparklesIcon className="h-4 w-4" />
+              </span>
+              <div className="rounded-2xl rounded-bl-md border border-slate-200/80 bg-slate-50/80 px-4 py-3 text-sm text-slate-500 dark:border-white/[0.07] dark:bg-white/[0.045] dark:text-slate-400">
+                <span className="animate-pulse">Reviewing your training data…</span>
               </div>
             </div>
           )}
@@ -223,40 +238,49 @@ export function PlanningChatClient() {
       )}
 
       {error && (
-        <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/20 dark:bg-rose-500/[0.08] dark:text-rose-300">
           {error}
         </p>
       )}
 
-      <div className="flex gap-2 items-end">
-        <textarea
-          ref={textareaRef}
-          rows={2}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Ask a question or make a request… (Enter to send, Shift+Enter for new line)"
-          disabled={loading}
-          className="flex-1 resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500"
-        />
-        <button
-          type="button"
-          onClick={() => void sendMessage(input)}
-          disabled={!input.trim() || loading}
-          className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-50 self-end"
-        >
-          Send
-        </button>
-        {messages.length > 0 && (
+      <div>
+        <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg shadow-slate-900/5 transition focus-within:border-blue-400 dark:border-white/10 dark:bg-white/[0.045] dark:shadow-black/10 dark:focus-within:border-cyan-400/40">
+          <textarea
+            ref={textareaRef}
+            rows={2}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Ask AI Coach about your training…"
+            disabled={loading}
+            className="min-h-12 flex-1 resize-none bg-transparent px-2 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none disabled:opacity-60 dark:text-slate-100 dark:placeholder-slate-500"
+          />
+          {messages.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMessages([]);
+                setError(null);
+              }}
+              disabled={loading}
+              className="mb-0.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50 dark:hover:bg-white/[0.06] dark:hover:text-white"
+            >
+              New chat
+            </button>
+          ) : null}
           <button
             type="button"
-            onClick={() => { setMessages([]); setError(null); }}
-            disabled={loading}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-50 self-end dark:border-slate-600 dark:text-slate-400 dark:hover:bg-slate-800"
+            onClick={() => void sendMessage(input)}
+            disabled={!input.trim() || loading}
+            className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="Send message"
           >
-            New
+            <SendIcon className="h-4 w-4" />
           </button>
-        )}
+        </div>
+        <p className="mt-2 text-center text-[11px] text-slate-400 dark:text-slate-600">
+          AI Coach can use your workout history. Always adjust training to how you feel.
+        </p>
       </div>
     </div>
   );

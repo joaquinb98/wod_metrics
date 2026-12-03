@@ -22,9 +22,12 @@ export default async function NewSessionPage({ searchParams }: NewSessionPagePro
   }
 
   return (
-    <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900/65 dark:shadow-[0_18px_45px_rgba(15,23,42,0.45)] dark:ring-slate-700/50">
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">Session Entry</h1>
-      <p className="mt-2 text-slate-600 dark:text-slate-400">Log one session with date, sets, and optional comment.</p>
+    <section className="app-panel p-5 sm:p-7">
+      <p className="page-eyebrow">Track your work</p>
+      <h1 className="page-title mt-2">Log workout</h1>
+      <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-400">
+        Record your movement, working sets, and notes for the day.
+      </p>
       {warning ? (
         <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
           Data is unavailable right now: {warning}
