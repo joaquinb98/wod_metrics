@@ -8,6 +8,13 @@ function optionalNumber(min: number, max: number) {
     .transform((v) => (v == null ? undefined : v));
 }
 
+function optionalInteger(min: number, max: number) {
+  return z
+    .union([z.number().int().min(min).max(max), z.null()])
+    .optional()
+    .transform((v) => (v == null ? undefined : v));
+}
+
 /** Raw rows from the LLM (JSON). */
 export const wodLlmItemSchema = z.object({
   /** Verbatim exercise name or phrase from the WOD, e.g. "Back Squat" */
@@ -50,6 +57,14 @@ export const wodLlmItemSchema = z.object({
   impliedPercentMax: optionalNumber(0, 200),
   /** Relevant WOD line(s) */
   rawSnippet: z.string(),
+  /** Repetitions for one occurrence/set when explicitly stated and unambiguous. */
+  prescribedReps: optionalInteger(1, 100_000),
+  /** Fixed load per implement when explicitly stated and unambiguous. */
+  prescribedWeight: optionalNumber(0, 10_000),
+  prescribedWeightUnit: z
+    .union([z.enum(["kg", "lb"]), z.null()])
+    .optional()
+    .transform((v) => (v == null ? undefined : v)),
   /** True if estimated kg could be derived from % × user 1RM (when 1RM exists) */
   needsUser1Rm: z.boolean()
 });
