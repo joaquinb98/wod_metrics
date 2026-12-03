@@ -5,7 +5,8 @@ import { filterVfuaeEntries, getDistinctVfuaeValues, parseVfuaeWodHtml } from "@
 import { getAppUserById } from "@/server/repositories/app-users-repo";
 
 /**
- * GET /api/vfuae — distinct programs, locations, and dates. With program, location, and date (dd/mm/yyyy) query params, returns matching WOD entries.
+ * GET /api/vfuae — distinct programs, locations, and dates. When one or more
+ * filters are provided, returns matching WOD entries.
  */
 export async function GET(request: Request) {
   const supabase = await createSupabaseServerClient();
@@ -35,9 +36,10 @@ export async function GET(request: Request) {
   const program = searchParams.get("program")?.trim() ?? "";
   const location = searchParams.get("location")?.trim() ?? "";
   const date = searchParams.get("date")?.trim() ?? "";
+  const includeAll = searchParams.get("all") === "1";
 
-  const hasAllFilters = program.length > 0 && location.length > 0 && date.length > 0;
-  const entries = hasAllFilters ? filterVfuaeEntries(all, { program, location, date }) : [];
+  const hasFilters = program.length > 0 || location.length > 0 || date.length > 0;
+  const entries = includeAll ? all : hasFilters ? filterVfuaeEntries(all, { program, location, date }) : [];
 
   return NextResponse.json({
     totalBlocks: all.length,

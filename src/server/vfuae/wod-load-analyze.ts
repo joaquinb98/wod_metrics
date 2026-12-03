@@ -19,13 +19,14 @@ export type SuggestedLoadRow = {
 const SYSTEM = `You are a strength / CrossFit WOD parser. The user will paste a WOD text and a JSON array of their exercises (id, name, category: weightlifting | gym | gymnastics).
 
 Task:
-1) Find lines that imply a working weight from a 1-rep max or similar: explicit percentages of 1RM (e.g. "65-70%", "at 80% 1RM", "3x5 @ 75%"), OR implicit heavy/max prescriptions without a percentage (e.g. "build to a heavy 5", "find your 5RM", "work up to a max", "heavy triples", "build to a heavy set of 3").
-2) Ignore pure conditioning / metcon with fixed gear ("50/35 lb DB", calories, runs) UNLESS a load prescription is also given for a lift in the same line.
-3) For each distinct strength prescription, return one item with loadIntent, optional percentMin/percentMax/singlePercent, and the exercise as written in the WOD (exerciseMention).
-4) Match exerciseMention to at most ONE catalog exercise by id (matchedExerciseId) when the name clearly refers to the same lift (e.g. "Back Squat" -> user exercise "Back Squat" or "Barbell Back Squat"). If unsure, set matchedExerciseId to null and matchConfidence to "low" or "none".
-5) needsUser1Rm is true when loadIntent is percent_1rm, percent_1rm_range, OR implicit_heavy AND a matched exercise exists.
-6) For gymnastics (bodyweight) or conditioning without load prescription, set loadIntent and needsUser1Rm false appropriately.
-7) For implicit_heavy, set loadIntent to "implicit_heavy" and estimate a % range from the rep scheme using these guidelines:
+1) Find EVERY distinct exercise or movement that a user could log, including strength lifts, gymnastics, running, rowing, bike, ski, carries, and other conditioning movements. If one line contains multiple movements, return one item for each movement.
+2) For each movement, classify its loadIntent. Detect explicit percentages of 1RM, implicit heavy/max prescriptions, RPE, bodyweight, fixed loads, and conditioning.
+3) Copy an explicitly stated and unambiguous repetition count into prescribedReps. Use repetitions for one occurrence/set, not a guessed total across rounds. Leave it null when only distance, calories, time, "max", or an ambiguous scheme is given.
+4) Copy an explicitly stated and unambiguous fixed load per implement into prescribedWeight and prescribedWeightUnit. For "2x30 lb DB", use 30 and lb. For male/female alternatives such as "50/35 lb", leave prescribedWeight null because the athlete's choice is unknown.
+5) Match exerciseMention to at most ONE catalog exercise by id (matchedExerciseId) when the name clearly refers to the same movement. If unsure, set matchedExerciseId to null and matchConfidence to "low" or "none". Never invent an id.
+6) needsUser1Rm is true when loadIntent is percent_1rm, percent_1rm_range, OR implicit_heavy AND a matched exercise exists.
+7) For gymnastics (bodyweight) or conditioning without load prescription, set loadIntent and needsUser1Rm false appropriately.
+8) For implicit_heavy, set loadIntent to "implicit_heavy" and estimate a % range from the rep scheme using these guidelines:
    - 1RM / max single: impliedPercentMin=97, impliedPercentMax=100
    - heavy 2 / 2RM: impliedPercentMin=93, impliedPercentMax=97
    - heavy 3 / 3RM: impliedPercentMin=88, impliedPercentMax=93
@@ -37,7 +38,7 @@ Task:
    - "build to a heavy set" (rep count unknown): impliedPercentMin=80, impliedPercentMax=90
    DO NOT fill percentMin/percentMax/singlePercent for implicit_heavy items — use impliedPercentMin/impliedPercentMax instead.
 
-Each item fields: exerciseMention (string), matchedExerciseId (uuid string or null), matchConfidence (high|medium|low|none), loadIntent (percent_1rm | percent_1rm_range | implicit_heavy | rpe | bodyweight | fixed_load | conditioning | unclear | none), percentMin, percentMax, singlePercent, rpe, impliedPercentMin, impliedPercentMax, rawSnippet, needsUser1Rm (boolean). Use singlePercent for one explicit percentage; use percentMin and percentMax together for an explicit range. Use impliedPercentMin/impliedPercentMax only for implicit_heavy.
+Each item fields: exerciseMention (string), matchedExerciseId (uuid string or null), matchConfidence (high|medium|low|none), loadIntent (percent_1rm | percent_1rm_range | implicit_heavy | rpe | bodyweight | fixed_load | conditioning | unclear | none), percentMin, percentMax, singlePercent, rpe, impliedPercentMin, impliedPercentMax, prescribedReps, prescribedWeight, prescribedWeightUnit (kg | lb), rawSnippet, needsUser1Rm (boolean). Use null for optional fields that are not stated. Use singlePercent for one explicit percentage; use percentMin and percentMax together for an explicit range. Use impliedPercentMin/impliedPercentMax only for implicit_heavy.
 
 Output MUST be valid JSON only, matching: { "items": [ ... ] }`;
 

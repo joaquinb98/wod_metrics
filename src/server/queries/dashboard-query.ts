@@ -3,7 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { RepositoryError } from "@/server/errors";
 import { listExercises } from "@/server/repositories/exercise-repo";
 import { getMonthlyVolumeAndSessions, type MonthlyAggregate } from "@/server/queries/volume-query";
-import type { Database } from "@/types/database";
+import type { Database, DbRow } from "@/types/database";
 
 type DbClient = SupabaseClient<Database>;
 
@@ -52,6 +52,7 @@ export type ExercisesTrainedSegment = {
 };
 
 export type DashboardQueryResult = {
+  exercises: DbRow<"exercise">[];
   monthlyVolume: MonthlyAggregate[];
   monthlySessions: Array<{ month: string; sessionCount: number }>;
   totalMonthlyVolume: number;
@@ -258,8 +259,8 @@ export async function getDashboardData(userId: string, client?: DbClient): Promi
     sessionCount,
     sharePct: totalSessions === 0 ? 0 : (sessionCount / totalSessions) * 100
   }));
-
   return {
+    exercises,
     monthlyVolume,
     monthlySessions: monthlyVolume.map((row) => ({ month: row.month, sessionCount: row.sessionCount })),
     totalMonthlyVolume,

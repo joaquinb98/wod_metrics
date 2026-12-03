@@ -5,6 +5,7 @@ import { DashboardEmptyState } from "@/components/dashboard/empty-state";
 import { InactiveExercises } from "@/components/dashboard/inactive-exercises";
 import { LatestPrList } from "@/components/dashboard/latest-pr-list";
 import { SummaryCards } from "@/components/dashboard/summary-cards";
+import { TodaysWodCard } from "@/components/dashboard/todays-wod-card";
 import { TrainingCalendarHeatmap } from "@/components/dashboard/training-calendar-heatmap";
 import { PendingLink } from "@/components/navigation/pending-link";
 import { ArrowRightIcon, PlusIcon, SparklesIcon } from "@/components/ui/app-icons";
@@ -65,6 +66,8 @@ export default async function DashboardPage() {
       ) : null}
 
       {!warning && !hasAnySessions ? <DashboardEmptyState /> : null}
+
+      <TodaysWodCard exercises={data?.exercises ?? []} />
 
       {hasAnySessions ? (
         <>
