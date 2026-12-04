@@ -2,6 +2,13 @@
 
 import { PendingLink } from "@/components/navigation/pending-link";
 import { useEffect, useMemo, useState } from "react";
+import {
+  formatDuration,
+  formatPace,
+  metersToKm,
+  paceSecPerKm,
+  RUN_TYPE_LABELS
+} from "@/lib/metrics/run-format";
 import { formatDateDdMmYyyy } from "@/lib/ui/date-format";
 import type { TrainingCalendarDay } from "@/server/queries/dashboard-query";
 
@@ -25,12 +32,12 @@ function formatWeight(value: number) {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
-function getIntensityLevel(volume: number, maxVolume: number) {
-  if (volume <= 0 || maxVolume <= 0) {
+function getIntensityLevel(value: number, maxValue: number) {
+  if (value <= 0 || maxValue <= 0) {
     return 0;
   }
 
-  const normalized = volume / maxVolume;
+  const normalized = value / maxValue;
   if (normalized <= 0.25) {
     return 1;
   }
@@ -41,6 +48,18 @@ function getIntensityLevel(volume: number, maxVolume: number) {
     return 3;
   }
   return 4;
+}
+
+function dayIntensity(entry: TrainingCalendarDay | undefined, maxVolume: number, maxRunDistanceM: number) {
+  if (!entry) return 0;
+  return Math.max(
+    getIntensityLevel(entry.totalVolume, maxVolume),
+    getIntensityLevel(entry.runDistanceM, maxRunDistanceM)
+  );
+}
+
+function activityCount(entry: TrainingCalendarDay) {
+  return entry.sessionCount + entry.runCount;
 }
 
 function intensityClass(level: number) {
@@ -75,6 +94,7 @@ export function TrainingCalendarHeatmap({ days }: TrainingCalendarHeatmapProps) 
   const daysByDate = useMemo(() => new Map(days.map((day) => [day.date, day])), [days]);
   const monthEntries = Array.from(daysByDate.values()).filter((entry) => entry.date.startsWith(monthKey));
   const maxMonthVolume = monthEntries.reduce((max, entry) => Math.max(max, entry.totalVolume), 0);
+  const maxMonthRunDistanceM = monthEntries.reduce((max, entry) => Math.max(max, entry.runDistanceM), 0);
   const selectedEntry = selectedDate ? daysByDate.get(selectedDate) ?? null : null;
 
   useEffect(() => {
@@ -111,7 +131,9 @@ export function TrainingCalendarHeatmap({ days }: TrainingCalendarHeatmapProps) 
         <div>
           <p className="page-eyebrow">Daily activity</p>
           <h2 className="mt-1 text-lg font-bold text-slate-950 dark:text-white">Training calendar</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">{monthLabelText} · Higher intensity means more total daily volume.</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {monthLabelText} · Intensity from gym volume or run distance.
+          </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -160,7 +182,7 @@ export function TrainingCalendarHeatmap({ days }: TrainingCalendarHeatmapProps) 
           const dayNumber = index + 1;
           const isoDate = toIsoDate(year, monthIndex, dayNumber);
           const entry = daysByDate.get(isoDate);
-          const intensity = getIntensityLevel(entry?.totalVolume ?? 0, maxMonthVolume);
+          const intensity = dayIntensity(entry, maxMonthVolume, maxMonthRunDistanceM);
           const className = `h-16 rounded-lg p-2 ring-1 transition ${intensityClass(intensity)} ${
             entry ? "hover:-translate-y-0.5 hover:shadow-sm" : ""
           }`;
@@ -173,12 +195,20 @@ export function TrainingCalendarHeatmap({ days }: TrainingCalendarHeatmapProps) 
             );
           }
 
+          const activities = activityCount(entry);
+          const summaryLine =
+            entry.totalVolume > 0 && entry.runDistanceM > 0
+              ? `${formatVolume(entry.totalVolume)} kg · ${metersToKm(entry.runDistanceM)} km`
+              : entry.runDistanceM > 0
+                ? `${metersToKm(entry.runDistanceM)} km`
+                : `${formatVolume(entry.totalVolume)} kg`;
+
           return (
             <button key={isoDate} type="button" onClick={() => setSelectedDate(isoDate)} className={`${className} text-left`}>
               <p className="text-xs font-semibold">{dayNumber}</p>
-              <p className="mt-2 text-xs leading-tight">{formatVolume(entry.totalVolume)} kg</p>
+              <p className="mt-1 text-[11px] leading-tight">{summaryLine}</p>
               <p className="text-[11px] leading-tight opacity-90">
-                {entry.sessionCount} {entry.sessionCount === 1 ? "session" : "sessions"}
+                {activities} {activities === 1 ? "activity" : "activities"}
               </p>
             </button>
           );
@@ -190,7 +220,7 @@ export function TrainingCalendarHeatmap({ days }: TrainingCalendarHeatmapProps) 
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={`Sessions for ${formatDateDdMmYyyy(selectedEntry.date)}`}
+          aria-label={`Activity for ${formatDateDdMmYyyy(selectedEntry.date)}`}
           onClick={() => setSelectedDate(null)}
         >
           <div
@@ -199,7 +229,7 @@ export function TrainingCalendarHeatmap({ days }: TrainingCalendarHeatmapProps) 
           >
             <div className="mb-3 flex items-center justify-between gap-3">
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Sessions for {formatDateDdMmYyyy(selectedEntry.date)}
+                Activity for {formatDateDdMmYyyy(selectedEntry.date)}
               </p>
               <button
                 type="button"
@@ -235,6 +265,28 @@ export function TrainingCalendarHeatmap({ days }: TrainingCalendarHeatmapProps) 
                         </li>
                       ))}
                     </ul>
+                  </PendingLink>
+                </li>
+              ))}
+              {selectedEntry.runs.map((run, index) => (
+                <li key={run.runId}>
+                  <PendingLink
+                    href={`/runs/${run.runId}`}
+                    className="block rounded-xl border border-teal-200 bg-teal-50/70 p-3 transition hover:bg-teal-50 dark:border-teal-500/30 dark:bg-teal-500/10 dark:hover:bg-teal-500/15"
+                    contentAlign="start"
+                    contentClassName="w-full"
+                  >
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {selectedEntry.sessions.length + index + 1}. {RUN_TYPE_LABELS[run.runType]}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                      {metersToKm(run.distanceM)} km · {formatDuration(run.durationSec)} ·{" "}
+                      {formatPace(paceSecPerKm(run.durationSec, run.distanceM))}
+                      {run.avgHr != null ? ` · HR ${run.avgHr}` : ""}
+                    </p>
+                    {run.notes ? (
+                      <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">{run.notes}</p>
+                    ) : null}
                   </PendingLink>
                 </li>
               ))}

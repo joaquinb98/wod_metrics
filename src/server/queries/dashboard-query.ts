@@ -24,10 +24,24 @@ export type InactiveExerciseItem = {
   daysSinceLastSession: number | null;
 };
 
+export type TrainingCalendarRun = {
+  runId: string;
+  runType: Database["public"]["Enums"]["run_type"];
+  distanceM: number;
+  durationSec: number;
+  avgHr: number | null;
+  notes: string | null;
+};
+
 export type TrainingCalendarDay = {
   date: string;
   totalVolume: number;
+  /** Strength sessions that day */
   sessionCount: number;
+  /** Run sessions that day */
+  runCount: number;
+  /** Total distance from runs that day (meters) */
+  runDistanceM: number;
   sessionId: string;
   sessions: Array<{
     sessionId: string;
@@ -42,6 +56,7 @@ export type TrainingCalendarDay = {
       weightUnit: "kg" | "lb";
     }>;
   }>;
+  runs: TrainingCalendarRun[];
 };
 
 export type ExercisesTrainedSegment = {
@@ -76,6 +91,19 @@ function daysSince(isoDate: string): number {
   const msPerDay = 24 * 60 * 60 * 1000;
   const diff = Date.now() - new Date(`${isoDate}T00:00:00.000Z`).getTime();
   return Math.max(0, Math.floor(diff / msPerDay));
+}
+
+function emptyCalendarDay(date: string): TrainingCalendarDay {
+  return {
+    date,
+    totalVolume: 0,
+    sessionCount: 0,
+    runCount: 0,
+    runDistanceM: 0,
+    sessionId: "",
+    sessions: [],
+    runs: []
+  };
 }
 
 export async function getDashboardData(userId: string, client?: DbClient): Promise<DashboardQueryResult> {
@@ -148,6 +176,15 @@ export async function getDashboardData(userId: string, client?: DbClient): Promi
     sessionVolumeById.set(setEntry.session_id, current + normalizedWeight * setEntry.reps);
   }
 
+  const { data: runs, error: runsError } = await db
+    .from("run_session")
+    .select("id,date,run_type,distance_m,duration_sec,avg_hr,notes,created_at")
+    .eq("user_id", userId)
+    .order("date", { ascending: true })
+    .order("created_at", { ascending: false });
+  // Table may be missing before migration 0012 — keep strength calendar working.
+  const runList = runsError ? [] : (runs ?? []);
+
   const calendarByDate = new Map<string, TrainingCalendarDay>();
   const linkedSessionCreatedAtByDate = new Map<string, string>();
 
@@ -172,36 +209,40 @@ export async function getDashboardData(userId: string, client?: DbClient): Promi
     }
 
     const sessionVolume = sessionVolumeById.get(session.id) ?? 0;
-    const existingCalendarEntry = calendarByDate.get(session.date);
-    if (!existingCalendarEntry) {
-      calendarByDate.set(session.date, {
-        date: session.date,
-        totalVolume: sessionVolume,
-        sessionCount: 1,
-        sessionId: session.id,
-        sessions: [
-          toCalendarSessionDetails(session)
-        ]
-      });
-      linkedSessionCreatedAtByDate.set(session.date, session.created_at);
-      continue;
-    }
-
+    const existingCalendarEntry = calendarByDate.get(session.date) ?? emptyCalendarDay(session.date);
     const linkedSessionCreatedAt = linkedSessionCreatedAtByDate.get(session.date) ?? "";
     const useCurrentSessionAsLink = session.created_at > linkedSessionCreatedAt;
+
     calendarByDate.set(session.date, {
-      date: session.date,
+      ...existingCalendarEntry,
       totalVolume: existingCalendarEntry.totalVolume + sessionVolume,
       sessionCount: existingCalendarEntry.sessionCount + 1,
-      sessionId: useCurrentSessionAsLink ? session.id : existingCalendarEntry.sessionId,
-      sessions: [
-        ...existingCalendarEntry.sessions,
-        toCalendarSessionDetails(session)
-      ]
+      sessionId: useCurrentSessionAsLink || !existingCalendarEntry.sessionId ? session.id : existingCalendarEntry.sessionId,
+      sessions: [...existingCalendarEntry.sessions, toCalendarSessionDetails(session)]
     });
-    if (useCurrentSessionAsLink) {
+    if (useCurrentSessionAsLink || !linkedSessionCreatedAt) {
       linkedSessionCreatedAtByDate.set(session.date, session.created_at);
     }
+  }
+
+  for (const run of runList) {
+    const existing = calendarByDate.get(run.date) ?? emptyCalendarDay(run.date);
+    calendarByDate.set(run.date, {
+      ...existing,
+      runCount: existing.runCount + 1,
+      runDistanceM: existing.runDistanceM + run.distance_m,
+      runs: [
+        ...existing.runs,
+        {
+          runId: run.id,
+          runType: run.run_type,
+          distanceM: run.distance_m,
+          durationSec: run.duration_sec,
+          avgHr: run.avg_hr,
+          notes: run.notes
+        }
+      ]
+    });
   }
 
   const sortedMostTrained = Array.from(sessionsByExercise.entries()).sort((a, b) => b[1] - a[1]);
