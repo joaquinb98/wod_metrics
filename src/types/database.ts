@@ -240,6 +240,97 @@ export type Database = {
           }
         ];
       };
+      run_session: {
+        Row: {
+          id: string;
+          user_id: string;
+          date: string;
+          run_type: Database["public"]["Enums"]["run_type"];
+          distance_m: number;
+          duration_sec: number;
+          elev_gain_m: number | null;
+          avg_hr: number | null;
+          max_hr: number | null;
+          calories: number | null;
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          date: string;
+          run_type?: Database["public"]["Enums"]["run_type"];
+          distance_m: number;
+          duration_sec: number;
+          elev_gain_m?: number | null;
+          avg_hr?: number | null;
+          max_hr?: number | null;
+          calories?: number | null;
+          notes?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          date?: string;
+          run_type?: Database["public"]["Enums"]["run_type"];
+          distance_m?: number;
+          duration_sec?: number;
+          elev_gain_m?: number | null;
+          avg_hr?: number | null;
+          max_hr?: number | null;
+          calories?: number | null;
+          notes?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "run_session_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      run_split: {
+        Row: {
+          id: string;
+          run_session_id: string;
+          split_index: number;
+          distance_m: number;
+          duration_sec: number;
+          avg_hr: number | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          run_session_id: string;
+          split_index: number;
+          distance_m: number;
+          duration_sec: number;
+          avg_hr?: number | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          run_session_id?: string;
+          split_index?: number;
+          distance_m?: number;
+          duration_sec?: number;
+          avg_hr?: number | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "run_split_run_session_id_fkey";
+            columns: ["run_session_id"];
+            isOneToOne: false;
+            referencedRelation: "run_session";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;
@@ -247,6 +338,7 @@ export type Database = {
       exercise_category: "weightlifting" | "gym" | "gymnastics";
       app_user_status: "pending" | "approved" | "rejected";
       app_user_role: "user" | "admin";
+      run_type: "outdoor" | "indoor" | "intervals";
     };
     CompositeTypes: Record<string, never>;
   };
@@ -260,3 +352,4 @@ export type DbInsert<TTable extends PublicTableName> = PublicSchema["Tables"][TT
 export type DbUpdate<TTable extends PublicTableName> = PublicSchema["Tables"][TTable]["Update"];
 
 export type ExerciseCategory = Database["public"]["Enums"]["exercise_category"];
+export type RunType = Database["public"]["Enums"]["run_type"];

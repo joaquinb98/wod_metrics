@@ -4,6 +4,7 @@ import { MonthlyVolumeChart } from "@/components/charts/monthly-volume-chart";
 import { DashboardEmptyState } from "@/components/dashboard/empty-state";
 import { InactiveExercises } from "@/components/dashboard/inactive-exercises";
 import { LatestPrList } from "@/components/dashboard/latest-pr-list";
+import { RunningSummaryCard } from "@/components/dashboard/running-summary-card";
 import { SummaryCards } from "@/components/dashboard/summary-cards";
 import { TodaysWodCard } from "@/components/dashboard/todays-wod-card";
 import { TrainingCalendarHeatmap } from "@/components/dashboard/training-calendar-heatmap";
@@ -11,16 +12,36 @@ import { PendingLink } from "@/components/navigation/pending-link";
 import { ArrowRightIcon, PlusIcon, SparklesIcon } from "@/components/ui/app-icons";
 import { requireApprovedUserId } from "@/lib/auth/session";
 import { getDashboardData } from "@/server/queries/dashboard-query";
+import { listRunSessions, listRunsInDateRange } from "@/server/repositories/run-repo";
+import type { DbRow } from "@/types/database";
+
+function startOfMonthIso(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+}
+
+function todayIso(d = new Date()) {
+  return d.toISOString().slice(0, 10);
+}
 
 export default async function DashboardPage() {
   const userId = await requireApprovedUserId();
   let data: Awaited<ReturnType<typeof getDashboardData>> | null = null;
   let warning: string | null = null;
+  let runsThisMonth: DbRow<"run_session">[] = [];
+  let latestRun: DbRow<"run_session"> | null = null;
 
   try {
     data = await getDashboardData(userId);
   } catch (error) {
     warning = error instanceof Error ? error.message : "Unable to load dashboard.";
+  }
+
+  try {
+    runsThisMonth = await listRunsInDateRange(userId, startOfMonthIso(), todayIso());
+    const recent = await listRunSessions(userId, 1);
+    latestRun = recent[0] ?? null;
+  } catch {
+    // Running tables may not be migrated yet; keep dashboard usable.
   }
 
   const hasAnySessions =
@@ -67,7 +88,7 @@ export default async function DashboardPage() {
 
       {!warning && !hasAnySessions ? <DashboardEmptyState /> : null}
 
-      <TodaysWodCard exercises={data?.exercises ?? []} />
+      <RunningSummaryCard runsThisMonth={runsThisMonth} latestRun={latestRun} />
 
       {hasAnySessions ? (
         <>
@@ -90,9 +111,13 @@ export default async function DashboardPage() {
             </div>
           </div>
 
+          <TodaysWodCard exercises={data?.exercises ?? []} />
+
           <TrainingCalendarHeatmap days={data?.trainingCalendar ?? []} />
         </>
-      ) : null}
+      ) : (
+        <TodaysWodCard exercises={data?.exercises ?? []} />
+      )}
     </div>
   );
 }

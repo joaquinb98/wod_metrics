@@ -5,13 +5,14 @@ import {
   DashboardIcon,
   DumbbellIcon,
   PlusIcon,
+  RunIcon,
   SparklesIcon
 } from "@/components/ui/app-icons";
 import { usePathname } from "next/navigation";
 import type { ComponentType, SVGProps } from "react";
 
 type NavItem = {
-  href: "/dashboard" | "/exercises" | "/sessions/new" | "/planning";
+  href: "/dashboard" | "/exercises" | "/runs" | "/sessions/new" | "/planning";
   label: string;
   shortLabel: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
@@ -20,7 +21,8 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { href: "/dashboard", label: "Overview", shortLabel: "Home", icon: DashboardIcon },
-  { href: "/exercises", label: "Exercises", shortLabel: "Exercises", icon: DumbbellIcon },
+  { href: "/exercises", label: "Exercises", shortLabel: "Gym", icon: DumbbellIcon },
+  { href: "/runs", label: "Runs", shortLabel: "Runs", icon: RunIcon },
   { href: "/sessions/new", label: "Log workout", shortLabel: "Log", icon: PlusIcon, primary: true },
   { href: "/planning", label: "AI Coach", shortLabel: "Coach", icon: SparklesIcon }
 ];
@@ -61,7 +63,7 @@ export function AppNavLinks({ showNavItems, variant = "desktop" }: AppNavLinksPr
       ) : null}
 
       {showNavItems ? (
-        <div className={variant === "desktop" ? "space-y-1.5" : "grid grid-cols-4"}>
+        <div className={variant === "desktop" ? "space-y-1.5" : "grid grid-cols-5"}>
           {navItems.map((item) => {
             const active = isItemActive(pathname, item.href);
             const Icon = item.icon;

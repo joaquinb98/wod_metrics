@@ -91,6 +91,15 @@ export function ActivityIcon(props: IconProps) {
   );
 }
 
+export function RunIcon(props: IconProps) {
+  return (
+    <svg {...baseProps} {...props}>
+      <circle cx="14" cy="4" r="2" />
+      <path d="M12 21l-2-5-3 2M12 21l2-4 4 1M8 11l2 2 4-1 2-3" />
+    </svg>
+  );
+}
+
 export function ArrowRightIcon(props: IconProps) {
   return (
     <svg {...baseProps} {...props}>
