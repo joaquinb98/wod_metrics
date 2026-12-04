@@ -379,6 +379,32 @@ export function normalizeParsedLog(
   };
 }
 
+export const ALLOWED_RUN_SCREENSHOT_MIME = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
+export type RunScreenshotMime = (typeof ALLOWED_RUN_SCREENSHOT_MIME)[number];
+
+/** ~3.5MB raw base64 payload ceiling for chat uploads. */
+export const MAX_RUN_SCREENSHOT_BASE64_CHARS = 3_500_000;
+
+const RUN_SCREENSHOT_SYSTEM = `${LOG_PARSE_SYSTEM}
+
+You are reading a screenshot of an Apple Watch / Apple Fitness / Workout run summary (or similar).
+Force kind="run" when the image clearly shows a completed outdoor/indoor run or walk with distance and time.
+Read visible numbers carefully: total distance, total duration, average/best pace, avg/max heart rate, calories, elevation, and km splits if shown.
+If only average pace and distance are visible, use distanceKm + paceText (or durationText if total time is shown).
+If a splits list is visible, fill splitGroups (or one group per km with that km's pace).
+If the image is not a workout summary, return kind="none".
+Do not invent stats that are not readable in the image.`;
+
+export type PlanningChatImage = {
+  mimeType: RunScreenshotMime;
+  /** Raw base64 without data: URL prefix */
+  base64: string;
+};
+
+function toDataUrl(image: PlanningChatImage): string {
+  return `data:${image.mimeType};base64,${image.base64}`;
+}
+
 export async function parseWorkoutLogFromMessage(options: {
   apiKey: string;
   model: string;
@@ -432,6 +458,67 @@ export async function parseWorkoutLogFromMessage(options: {
     );
   } catch {
     // Malformed model JSON should not break the coaching reply.
+    return null;
+  }
+}
+
+/** Vision parse of an Apple Fitness / Watch run screenshot → proposed run log. */
+export async function parseRunLogFromScreenshot(options: {
+  apiKey: string;
+  model: string;
+  image: PlanningChatImage;
+  today: string;
+  caption?: string;
+}): Promise<ProposedLog | null> {
+  const caption = options.caption?.trim() || "Please extract the run workout from this screenshot.";
+  const res = await fetch(OPENAI_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${options.apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: options.model,
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: RUN_SCREENSHOT_SYSTEM },
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `Today's date (ISO): ${options.today}\nUser caption (optional):\n${caption}`
+            },
+            {
+              type: "image_url",
+              image_url: { url: toDataUrl(options.image), detail: "high" }
+            }
+          ]
+        }
+      ]
+    })
+  });
+
+  if (!res.ok) {
+    const t = await res.text();
+    throw new Error(`OpenAI vision log-parse error ${res.status}: ${t.slice(0, 500)}`);
+  }
+
+  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+  const content = data.choices?.[0]?.message?.content;
+  if (!content) {
+    return null;
+  }
+
+  try {
+    const parsed = llmLogParseSchema.parse(JSON.parse(content) as unknown);
+    // Force run-only for screenshot path if model returned strength by mistake with no sets.
+    if (parsed.kind === "strength") {
+      return null;
+    }
+    return normalizeParsedLog(parsed, [], options.today, caption);
+  } catch {
     return null;
   }
 }

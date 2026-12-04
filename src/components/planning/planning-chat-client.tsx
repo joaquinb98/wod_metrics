@@ -2,14 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ProposedLogCard } from "@/components/planning/proposed-log-card";
-import { SendIcon, SparklesIcon } from "@/components/ui/app-icons";
+import { ImageIcon, SendIcon, SparklesIcon } from "@/components/ui/app-icons";
 import type { ProposedLog } from "@/server/planning/plan-log-parse";
 
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
+  imagePreviewUrl?: string;
   proposedLogs?: ProposedLog[];
   logDismissed?: boolean;
+};
+
+type PendingImage = {
+  mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+  base64: string;
+  previewUrl: string;
+  fileName: string;
 };
 
 const SUGGESTED_PROMPTS = [
@@ -21,6 +29,9 @@ const SUGGESTED_PROMPTS = [
   { title: "Log a run", prompt: "Today I ran 8.2 km in 42:18 easy pace" }
 ];
 
+const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const MAX_FILE_BYTES = 2_500_000;
+
 function MessageBubble({
   message,
   messageIndex,
@@ -28,7 +39,10 @@ function MessageBubble({
 }: {
   message: ChatMessage;
   messageIndex: number;
-  onLogResolved: (messageIndex: number, outcome: { status: "logged"; href: string; summary: string } | { status: "cancelled" }) => void;
+  onLogResolved: (
+    messageIndex: number,
+    outcome: { status: "logged"; href: string; summary: string } | { status: "cancelled" }
+  ) => void;
 }) {
   const isUser = message.role === "user";
   const showCard =
@@ -48,7 +62,21 @@ function MessageBubble({
             : "rounded-bl-md border border-slate-200/80 bg-slate-50/80 text-slate-900 dark:border-white/[0.07] dark:bg-white/[0.045] dark:text-slate-100"
         }`}
       >
-        {isUser ? <p className="whitespace-pre-wrap">{message.content}</p> : <MarkdownMessage content={message.content} />}
+        {isUser ? (
+          <div className="space-y-2">
+            {message.imagePreviewUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={message.imagePreviewUrl}
+                alt="Attached workout screenshot"
+                className="max-h-48 rounded-xl border border-white/20 object-contain"
+              />
+            ) : null}
+            {message.content ? <p className="whitespace-pre-wrap">{message.content}</p> : null}
+          </div>
+        ) : (
+          <MarkdownMessage content={message.content} />
+        )}
         {showCard
           ? message.proposedLogs!.map((log, i) => (
               <ProposedLogCard
@@ -153,11 +181,7 @@ function inlineFormat(text: string): React.ReactNode {
     const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (linkMatch) {
       return (
-        <a
-          key={idx}
-          href={linkMatch[2]}
-          className="font-semibold text-blue-600 underline dark:text-cyan-300"
-        >
+        <a key={idx} href={linkMatch[2]} className="font-semibold text-blue-600 underline dark:text-cyan-300">
           {linkMatch[1]}
         </a>
       );
@@ -166,26 +190,65 @@ function inlineFormat(text: string): React.ReactNode {
   });
 }
 
+function readFileAsPendingImage(file: File): Promise<PendingImage> {
+  return new Promise((resolve, reject) => {
+    if (!ALLOWED_MIME.has(file.type)) {
+      reject(new Error("Use a JPEG, PNG, WEBP, or GIF screenshot."));
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      reject(new Error("Image is too large (max ~2.5 MB)."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const match = result.match(/^data:([^;]+);base64,(.+)$/);
+      if (!match) {
+        reject(new Error("Could not read image."));
+        return;
+      }
+      resolve({
+        mimeType: match[1] as PendingImage["mimeType"],
+        base64: match[2],
+        previewUrl: result,
+        fileName: file.name
+      });
+    };
+    reader.onerror = () => reject(new Error("Could not read image."));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function PlanningChatClient() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
+  const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+  }, [messages, loading, pendingImage]);
 
-  async function sendMessage(text: string) {
+  async function sendMessage(text: string, image: PendingImage | null = pendingImage) {
     const trimmed = text.trim();
-    if (!trimmed || loading) return;
+    if ((!trimmed && !image) || loading) return;
 
-    const userMsg: ChatMessage = { role: "user", content: trimmed };
+    const displayContent =
+      trimmed || (image ? "Extract the run from this Apple Watch / Fitness screenshot." : "");
+    const userMsg: ChatMessage = {
+      role: "user",
+      content: displayContent,
+      imagePreviewUrl: image?.previewUrl
+    };
     const nextMessages = [...messages, userMsg];
     setMessages(nextMessages);
     setInput("");
+    setPendingImage(null);
     setError(null);
     setLoading(true);
 
@@ -196,7 +259,15 @@ export function PlanningChatClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: trimmed,
-          history: messages.slice(-10)
+          history: messages.slice(-10).map((m) => ({ role: m.role, content: m.content })),
+          ...(image
+            ? {
+                image: {
+                  mimeType: image.mimeType,
+                  base64: image.base64
+                }
+              }
+            : {})
         })
       });
 
@@ -232,7 +303,21 @@ export function PlanningChatClient() {
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      void sendMessage(input);
+      void sendMessage(input, pendingImage);
+    }
+  }
+
+  async function handleFileChange(fileList: FileList | null) {
+    const file = fileList?.[0];
+    if (!file) return;
+    setError(null);
+    try {
+      const pending = await readFileAsPendingImage(file);
+      setPendingImage(pending);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not attach image.");
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
 
@@ -260,6 +345,7 @@ export function PlanningChatClient() {
   }
 
   const isEmpty = messages.length === 0;
+  const canSend = Boolean(input.trim() || pendingImage) && !loading;
 
   return (
     <div className="flex h-full min-h-[520px] flex-col gap-4">
@@ -271,7 +357,7 @@ export function PlanningChatClient() {
             </span>
             <h2 className="mt-4 text-xl font-black tracking-tight text-slate-950 dark:text-white">What are we working on?</h2>
             <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
-              Build a session, log a lift or run in plain language, or ask for coaching grounded in your training data.
+              Build a session, log a lift/run in plain language, or attach an Apple Watch run screenshot.
             </p>
           </div>
           <div className="grid w-full max-w-2xl gap-2 sm:grid-cols-2">
@@ -279,7 +365,7 @@ export function PlanningChatClient() {
               <button
                 key={suggestion.prompt}
                 type="button"
-                onClick={() => void sendMessage(suggestion.prompt)}
+                onClick={() => void sendMessage(suggestion.prompt, null)}
                 className="group flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white/70 px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:-translate-y-0.5 hover:border-blue-300 hover:text-blue-600 hover:shadow-md dark:border-white/[0.08] dark:bg-white/[0.035] dark:text-slate-300 dark:hover:border-cyan-400/30 dark:hover:text-cyan-300"
               >
                 {suggestion.title}
@@ -299,7 +385,11 @@ export function PlanningChatClient() {
                 <SparklesIcon className="h-4 w-4" />
               </span>
               <div className="rounded-2xl rounded-bl-md border border-slate-200/80 bg-slate-50/80 px-4 py-3 text-sm text-slate-500 dark:border-white/[0.07] dark:bg-white/[0.045] dark:text-slate-400">
-                <span className="animate-pulse">Reviewing your training data…</span>
+                <span className="animate-pulse">
+                  {pendingImage || messages[messages.length - 1]?.imagePreviewUrl
+                    ? "Reading your screenshot…"
+                    : "Reviewing your training data…"}
+                </span>
               </div>
             </div>
           )}
@@ -314,14 +404,53 @@ export function PlanningChatClient() {
       )}
 
       <div>
+        {pendingImage ? (
+          <div className="mb-2 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={pendingImage.previewUrl} alt="" className="h-12 w-12 rounded-lg object-cover" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium text-slate-700 dark:text-slate-200">{pendingImage.fileName}</p>
+              <p className="text-[11px] text-slate-500">Will be parsed as a run screenshot</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPendingImage(null)}
+              className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-200 dark:hover:bg-white/10"
+            >
+              Remove
+            </button>
+          </div>
+        ) : null}
+
         <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg shadow-slate-900/5 transition focus-within:border-blue-400 dark:border-white/10 dark:bg-white/[0.045] dark:shadow-black/10 dark:focus-within:border-cyan-400/40">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            className="hidden"
+            onChange={(e) => void handleFileChange(e.target.files)}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={loading}
+            className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06] dark:hover:text-white"
+            aria-label="Attach Apple Watch screenshot"
+            title="Attach run screenshot"
+          >
+            <ImageIcon className="h-4 w-4" />
+          </button>
           <textarea
             ref={textareaRef}
             rows={2}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Ask AI Coach about your training…"
+            placeholder={
+              pendingImage
+                ? "Optional caption… then send"
+                : "Ask AI Coach, or attach a Watch run screenshot…"
+            }
             disabled={loading}
             className="min-h-12 flex-1 resize-none bg-transparent px-2 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none disabled:opacity-60 dark:text-slate-100 dark:placeholder-slate-500"
           />
@@ -330,6 +459,7 @@ export function PlanningChatClient() {
               type="button"
               onClick={() => {
                 setMessages([]);
+                setPendingImage(null);
                 setError(null);
               }}
               disabled={loading}
@@ -340,8 +470,8 @@ export function PlanningChatClient() {
           ) : null}
           <button
             type="button"
-            onClick={() => void sendMessage(input)}
-            disabled={!input.trim() || loading}
+            onClick={() => void sendMessage(input, pendingImage)}
+            disabled={!canSend}
             className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="Send message"
           >
@@ -349,7 +479,7 @@ export function PlanningChatClient() {
           </button>
         </div>
         <p className="mt-2 text-center text-[11px] text-slate-400 dark:text-slate-600">
-          You can also say what you just trained — confirm before it saves. Always adjust training to how you feel.
+          Attach a Fitness/Watch run screenshot to auto-propose a log — confirm before it saves.
         </p>
       </div>
     </div>

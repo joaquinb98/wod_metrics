@@ -1,7 +1,9 @@
 import { buildContextPrompt, getUserPlanningContext } from "@/server/planning/get-user-context";
 import {
   formatProposedLogSummary,
+  parseRunLogFromScreenshot,
   parseWorkoutLogFromMessage,
+  type PlanningChatImage,
   type ProposedLog
 } from "@/server/planning/plan-log-parse";
 import { planningToolDecisionSchema, type PlanningToolCall } from "@/server/planning/planning-tool-schemas";
@@ -18,7 +20,7 @@ Your role is to:
 2. **Give skill improvement advice**: When asked how to improve a specific exercise or skill, analyze their history (frequency, last session, current 1RM trajectory) and give concrete, actionable programming advice.
 3. **Identify weak points**: Proactively notice exercises that haven't been trained recently, imbalances in training categories (too much push vs pull, neglected gymnastics, etc.), and suggest what to prioritize.
 4. **Answer general training questions**: CrossFit methodology, programming principles, recovery, technique cues.
-5. **Help log completed workouts**: When a "Proposed log draft" block is provided, briefly confirm what you understood (exercise/sets or run distance/time) and tell the user to use the Confirm button in the app UI to save it. Never claim the workout was already saved.
+5. **Help log completed workouts**: When a "Proposed log draft" block is provided, briefly confirm what you understood (exercise/sets or run distance/time/splits from text or a Watch screenshot) and tell the user to use the Confirm button in the app UI to save it. Never claim the workout was already saved.
 
 Guidelines:
 - Always use the user's actual data when relevant (their specific 1RMs, exercise names, training frequency).
@@ -73,6 +75,8 @@ export type ChatMessage = {
 export type PlanningChatRequest = {
   message: string;
   history: ChatMessage[];
+  /** Optional Apple Fitness / Watch screenshot for run logging */
+  image?: PlanningChatImage;
 };
 
 export type PlanningChatResponse = {
@@ -181,13 +185,49 @@ export async function runPlanningChat(userId: string, request: PlanningChatReque
   const ctx = await getUserPlanningContext(userId);
   const contextBlock = buildContextPrompt(ctx);
   const today = new Date().toISOString().slice(0, 10);
+  const userText = request.message.slice(0, MAX_MESSAGE_CHARS);
+  const hasImage = Boolean(request.image?.base64);
+
+  // Screenshot path: vision parse only (skip text log intent + skip retrieval tools).
+  if (hasImage && request.image) {
+    const proposedLog = await parseRunLogFromScreenshot({
+      apiKey: key,
+      model,
+      image: request.image,
+      today,
+      caption: userText
+    });
+
+    const proposedBlock = proposedLog
+      ? `Proposed log draft from screenshot (NOT saved yet — user must confirm in UI):\n${formatProposedLogSummary(proposedLog)}`
+      : "Screenshot received but no clear run summary could be extracted.";
+
+    const captionForModel =
+      userText.trim() ||
+      "[User attached an Apple Watch / Fitness run screenshot with no caption.]";
+
+    const messages = [
+      { role: "system" as const, content: `${ANSWER_SYSTEM_PROMPT}\n\n---\n## User's current training data:\n${contextBlock}` },
+      ...request.history.slice(-MAX_HISTORY_MESSAGES),
+      {
+        role: "user" as const,
+        content: `${proposedBlock}\n\nUser caption:\n${captionForModel}`
+      }
+    ];
+
+    const reply = await callOpenAiText(key, model, messages);
+    return {
+      reply,
+      ...(proposedLog ? { proposedLogs: [proposedLog] } : {})
+    };
+  }
 
   const [toolDecision, proposedLog] = await Promise.all([
     planToolUsage(key, model, contextBlock, request),
     parseWorkoutLogFromMessage({
       apiKey: key,
       model,
-      message: request.message.slice(0, MAX_MESSAGE_CHARS),
+      message: userText,
       today,
       exercises: ctx.exercises.map((e) => ({ id: e.id, name: e.name, category: e.category }))
     })
@@ -208,7 +248,7 @@ export async function runPlanningChat(userId: string, request: PlanningChatReque
       role: "user" as const,
       content: `Additional tool results from the app database:\n${toolResultsBlock}\n\n${proposedBlock}`
     },
-    { role: "user" as const, content: request.message.slice(0, MAX_MESSAGE_CHARS) }
+    { role: "user" as const, content: userText }
   ];
 
   const reply = await callOpenAiText(key, model, messages);

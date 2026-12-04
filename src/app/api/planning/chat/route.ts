@@ -2,9 +2,16 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getAppUserById } from "@/server/repositories/app-users-repo";
 import { runPlanningChat, type ChatMessage } from "@/server/planning/planning-chat";
+import {
+  ALLOWED_RUN_SCREENSHOT_MIME,
+  MAX_RUN_SCREENSHOT_BASE64_CHARS,
+  type PlanningChatImage,
+  type RunScreenshotMime
+} from "@/server/planning/plan-log-parse";
 
 /**
  * POST /api/planning/chat — AI coaching assistant using user's training data.
+ * Optional `image: { mimeType, base64 }` for Apple Watch / Fitness run screenshots.
  * Requires OPENAI_API_KEY (503 if missing).
  */
 export async function POST(request: Request) {
@@ -34,10 +41,31 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const b = body as { message?: unknown; history?: unknown };
+  const b = body as { message?: unknown; history?: unknown; image?: unknown };
   const message = typeof b.message === "string" ? b.message.trim() : "";
-  if (!message) {
-    return NextResponse.json({ error: "message is required" }, { status: 400 });
+
+  let image: PlanningChatImage | undefined;
+  if (b.image != null && typeof b.image === "object") {
+    const img = b.image as { mimeType?: unknown; base64?: unknown };
+    const mimeType = typeof img.mimeType === "string" ? img.mimeType : "";
+    const base64 = typeof img.base64 === "string" ? img.base64.replace(/\s/g, "") : "";
+    if (!ALLOWED_RUN_SCREENSHOT_MIME.includes(mimeType as RunScreenshotMime)) {
+      return NextResponse.json(
+        { error: "Unsupported image type. Use JPEG, PNG, WEBP, or GIF." },
+        { status: 400 }
+      );
+    }
+    if (!base64 || base64.length > MAX_RUN_SCREENSHOT_BASE64_CHARS) {
+      return NextResponse.json(
+        { error: "Image is missing or too large (max ~2.5 MB)." },
+        { status: 400 }
+      );
+    }
+    image = { mimeType: mimeType as RunScreenshotMime, base64 };
+  }
+
+  if (!message && !image) {
+    return NextResponse.json({ error: "message or image is required" }, { status: 400 });
   }
 
   const history: ChatMessage[] = Array.isArray(b.history)
@@ -47,11 +75,15 @@ export async function POST(request: Request) {
     : [];
 
   try {
-    const result = await runPlanningChat(user.id, { message, history });
+    const result = await runPlanningChat(user.id, {
+      message: message || "Please extract the run from this Apple Watch / Fitness screenshot.",
+      history,
+      image
+    });
     return NextResponse.json(result);
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Planning chat failed";
-    const isConfig = message.includes("OPENAI_API_KEY");
-    return NextResponse.json({ error: message }, { status: isConfig ? 503 : 500 });
+    const errMessage = e instanceof Error ? e.message : "Planning chat failed";
+    const isConfig = errMessage.includes("OPENAI_API_KEY");
+    return NextResponse.json({ error: errMessage }, { status: isConfig ? 503 : 500 });
   }
 }
