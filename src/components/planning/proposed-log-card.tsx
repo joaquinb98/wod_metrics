@@ -91,6 +91,16 @@ export function ProposedLogCard({ log, onResolved }: ProposedLogCardProps) {
             {formatPace(paceSecPerKm(log.durationSec, log.distanceM))}
             {log.avgHr != null ? ` · avg HR ${log.avgHr}` : ""}
           </p>
+          {log.splits.length > 0 ? (
+            <ul className="mt-1 max-h-28 space-y-0.5 overflow-y-auto text-xs text-slate-600 dark:text-slate-400">
+              {log.splits.map((s, i) => (
+                <li key={i}>
+                  Km {i + 1}: {formatPace(paceSecPerKm(s.durationSec, s.distanceM))}
+                  {s.distanceM !== 1000 ? ` (${metersToKm(s.distanceM)} km)` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {log.notes ? <p className="text-xs text-slate-500">{log.notes}</p> : null}
         </div>
       )}

@@ -20,7 +20,8 @@ Return JSON only:
   "distanceM": number or null,
   "durationSec": number or null,
   "durationText": "mm:ss" or "h:mm:ss" or null (total time),
-  "paceText": "mm:ss" or null (pace per km, e.g. user said "a 5:30 el km"),
+  "paceText": "mm:ss" or null (uniform pace per km),
+  "splitGroups": [{ "kmCount": number, "paceText": "mm:ss" }] or null,
   "avgHr": number|null,
   "maxHr": number|null,
   "notes": string|null,
@@ -33,8 +34,14 @@ Rules:
 - strength: one exercise only. Expand language like "2 rounds of 10 reps @ 10kg" into sets (use rounds on one set entry, or emit multiple identical sets).
 - If weight is bodyweight / no load, set weight to null.
 - Prefer kg unless the user clearly used lb/pounds.
-- run: need distance plus either total duration OR pace per km. Convert miles to km (1 mi = 1.60934 km) into distanceKm.
-  Examples: "10 km in 42:18" → distanceKm + durationText; "10 km at 5:30 /km" → distanceKm + paceText.
+- run: need distance plus duration, OR distance plus uniform pace, OR splitGroups with km segments at different paces.
+  Convert miles to km (1 mi = 1.60934 km) into distanceKm.
+  Examples:
+  - "10 km in 42:18" → distanceKm + durationText
+  - "10 km at 5:30 /km" → distanceKm + paceText
+  - "first 3 km at 5:50 and last 2 at 6:50" → splitGroups: [{kmCount:3,paceText:"5:50"},{kmCount:2,paceText:"6:50"}]
+    (distanceKm can be sum of kmCount; do not invent a single paceText when paces differ)
+  - If the user describes interval/segment paces, fill splitGroups in order and set runType to "intervals" when they said intervals; otherwise "outdoor" is fine.
 - Do not invent numbers that were not stated or clearly implied.
 - If the message mixes advice with a log, still extract the log when clear.`;
 
@@ -85,6 +92,18 @@ export const llmLogParseSchema = z.object({
     .transform((v) => (v == null ? undefined : v)),
   durationText: nullishString(),
   paceText: nullishString(),
+  splitGroups: z
+    .union([
+      z.array(
+        z.object({
+          kmCount: z.number().positive(),
+          paceText: z.string().min(1)
+        })
+      ),
+      z.null()
+    ])
+    .optional()
+    .transform((v) => (v == null ? undefined : v)),
   avgHr: z.union([z.number().int().positive().max(250), z.null()]).optional(),
   maxHr: z.union([z.number().int().positive().max(250), z.null()]).optional(),
   notes: z.union([z.string(), z.null()]).optional(),
@@ -103,6 +122,12 @@ export type ProposedStrengthLog = {
   comment: string | null;
 };
 
+export type ProposedRunSplit = {
+  distanceM: number;
+  durationSec: number;
+  avgHr: number | null;
+};
+
 export type ProposedRunLog = {
   kind: "run";
   date: string;
@@ -112,6 +137,8 @@ export type ProposedRunLog = {
   avgHr: number | null;
   maxHr: number | null;
   notes: string | null;
+  /** Per-km (or partial) splits expanded from pace segments */
+  splits: ProposedRunSplit[];
 };
 
 export type ProposedLog = ProposedStrengthLog | ProposedRunLog;
@@ -142,7 +169,16 @@ export const proposedRunLogSchema = z.object({
   durationSec: positiveIntSchema,
   avgHr: z.number().int().positive().max(250).nullable(),
   maxHr: z.number().int().positive().max(250).nullable(),
-  notes: z.string().nullable()
+  notes: z.string().nullable(),
+  splits: z
+    .array(
+      z.object({
+        distanceM: z.number().positive(),
+        durationSec: positiveIntSchema,
+        avgHr: z.number().int().positive().max(250).nullable()
+      })
+    )
+    .default([])
 });
 
 export const proposedLogSchema = z.discriminatedUnion("kind", [proposedStrengthLogSchema, proposedRunLogSchema]);
@@ -162,6 +198,9 @@ export function looksLikeLogIntent(message: string): boolean {
     return true;
   }
   if (/\d+(?:\.\d+)?\s*(km|kilometers?|miles?|mi)\b/.test(m) && /\d+:\d+/.test(m)) return true;
+  if (/\b(primer(?:os)?|últim(?:os)?|ultim(?:os)?|first|last|interval)\b/.test(m) && /\d+:\d+/.test(m)) {
+    return true;
+  }
   if (/\b\d+\s*[x×]\s*\d+\b/.test(m) && /\b(kg|lb|reps?)\b/.test(m)) return true;
   return false;
 }
@@ -213,35 +252,82 @@ export function normalizeParsedLog(
     };
   }
 
-  // run
+  // run — expand km pace segments into per-km splits when provided
+  const splits: ProposedRunSplit[] = [];
+  if (raw.splitGroups?.length) {
+    for (const group of raw.splitGroups) {
+      const paceSec = parseDurationToSec(group.paceText);
+      if (paceSec == null || paceSec <= 0 || group.kmCount <= 0) {
+        return null;
+      }
+      // Support fractional kmCount (e.g. 0.5) as one partial split; integers → one split per km.
+      const wholeKm = Math.floor(group.kmCount);
+      const fraction = group.kmCount - wholeKm;
+      for (let i = 0; i < wholeKm; i++) {
+        splits.push({
+          distanceM: 1000,
+          durationSec: paceSec,
+          avgHr: null
+        });
+      }
+      if (fraction > 0.001) {
+        splits.push({
+          distanceM: Math.round(fraction * 1000 * 1000) / 1000,
+          durationSec: Math.max(1, Math.round(fraction * paceSec)),
+          avgHr: null
+        });
+      }
+    }
+  }
+
   let distanceM = raw.distanceM;
   if ((distanceM == null || distanceM <= 0) && raw.distanceKm != null && raw.distanceKm > 0) {
     distanceM = Math.round(raw.distanceKm * 1000 * 1000) / 1000;
   }
+  if ((distanceM == null || distanceM <= 0) && splits.length > 0) {
+    distanceM = splits.reduce((sum, s) => sum + s.distanceM, 0);
+  }
+
   let durationSec = raw.durationSec ?? null;
   if ((durationSec == null || durationSec <= 0) && raw.durationText) {
     durationSec = parseDurationToSec(raw.durationText);
   }
-  // Derive total time from distance × pace/km when user only gave pace.
+  // Derive total time from distance × pace/km when user only gave uniform pace.
   if ((durationSec == null || durationSec <= 0) && distanceM != null && distanceM > 0 && raw.paceText) {
     const paceSec = parseDurationToSec(raw.paceText);
     if (paceSec != null && paceSec > 0) {
       durationSec = Math.round((distanceM / 1000) * paceSec);
     }
   }
+  if ((durationSec == null || durationSec <= 0) && splits.length > 0) {
+    durationSec = splits.reduce((sum, s) => sum + s.durationSec, 0);
+  }
+
   if (distanceM == null || distanceM <= 0 || durationSec == null || durationSec <= 0) {
     return null;
+  }
+
+  // If only a uniform pace was given (no groups), optionally materialize even km splits.
+  if (splits.length === 0 && raw.paceText && Number.isInteger(distanceM / 1000)) {
+    const paceSec = parseDurationToSec(raw.paceText);
+    const kmCount = Math.round(distanceM / 1000);
+    if (paceSec != null && paceSec > 0 && kmCount > 0) {
+      for (let i = 0; i < kmCount; i++) {
+        splits.push({ distanceM: 1000, durationSec: paceSec, avgHr: null });
+      }
+    }
   }
 
   return {
     kind: "run",
     date,
-    runType: raw.runType ?? "outdoor",
+    runType: raw.runType ?? (raw.splitGroups && raw.splitGroups.length > 1 ? "intervals" : "outdoor"),
     distanceM,
     durationSec,
     avgHr: raw.avgHr ?? null,
     maxHr: raw.maxHr ?? null,
-    notes: raw.notes?.trim() ? raw.notes.trim() : null
+    notes: raw.notes?.trim() ? raw.notes.trim() : null,
+    splits
   };
 }
 
@@ -313,5 +399,15 @@ export function formatProposedLogSummary(log: ProposedLog): string {
   }
 
   const km = Math.round((log.distanceM / 1000) * 1000) / 1000;
-  return `Proposed run log (${log.date})\n${log.runType}: ${km} km in ${log.durationSec}s`;
+  const splitLines =
+    log.splits.length > 0
+      ? `\nSplits:\n${log.splits
+          .map((s, i) => {
+            const pace = s.distanceM > 0 ? Math.round((s.durationSec / (s.distanceM / 1000)) * 10) / 10 : 0;
+            const paceLabel = `${Math.floor(pace / 60)}:${String(Math.round(pace % 60)).padStart(2, "0")}`;
+            return `  Km ${i + 1}: ${paceLabel}/km`;
+          })
+          .join("\n")}`
+      : "";
+  return `Proposed run log (${log.date})\n${log.runType}: ${km} km in ${log.durationSec}s${splitLines}`;
 }

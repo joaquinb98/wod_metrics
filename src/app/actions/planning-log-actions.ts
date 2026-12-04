@@ -82,7 +82,12 @@ export async function confirmPlanningLogAction(
         max_hr: log.maxHr,
         notes: log.notes
       },
-      [],
+      log.splits.map((s, i) => ({
+        split_index: i + 1,
+        distance_m: s.distanceM,
+        duration_sec: s.durationSec,
+        avg_hr: s.avgHr
+      })),
       userId
     );
 

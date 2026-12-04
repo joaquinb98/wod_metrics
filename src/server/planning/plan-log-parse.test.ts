@@ -116,6 +116,39 @@ describe("normalizeParsedLog", () => {
       distanceM: 10000,
       durationSec: 10 * (5 * 60 + 30)
     });
+    expect(log?.kind === "run" && log.splits).toHaveLength(10);
+  });
+
+  it("expands splitGroups into per-km splits with different paces", () => {
+    const parsed = llmLogParseSchema.parse({
+      kind: "run",
+      date: null,
+      exerciseQuery: null,
+      sets: null,
+      splitGroups: [
+        { kmCount: 3, paceText: "5:50" },
+        { kmCount: 2, paceText: "6:50" }
+      ],
+      runType: null,
+      distanceKm: null,
+      durationText: null,
+      paceText: null
+    });
+
+    const log = normalizeParsedLog(parsed, exercises, "2026-12-04");
+    expect(log?.kind).toBe("run");
+    if (log?.kind !== "run") return;
+
+    expect(log.distanceM).toBe(5000);
+    expect(log.durationSec).toBe(3 * (5 * 60 + 50) + 2 * (6 * 60 + 50));
+    expect(log.splits).toHaveLength(5);
+    expect(log.splits.slice(0, 3).every((s) => s.durationSec === 5 * 60 + 50)).toBe(true);
+    expect(log.splits.slice(3).every((s) => s.durationSec === 6 * 60 + 50)).toBe(true);
+    expect(log.runType).toBe("intervals");
+  });
+
+  it("detects interval-style Spanish logging phrases", () => {
+    expect(looksLikeLogIntent("Los 3 primeros km a 5:50 y los 2 últimos a 6:50")).toBe(true);
   });
 
   it("returns null for kind none or incomplete run", () => {
