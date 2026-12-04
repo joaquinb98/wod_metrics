@@ -3,6 +3,7 @@ import { MonthlySessionsChart } from "@/components/charts/monthly-sessions-chart
 import { MonthlyVolumeChart } from "@/components/charts/monthly-volume-chart";
 import { DashboardEmptyState } from "@/components/dashboard/empty-state";
 import { InactiveExercises } from "@/components/dashboard/inactive-exercises";
+import { InsightsPanel } from "@/components/dashboard/insights-panel";
 import { LatestPrList } from "@/components/dashboard/latest-pr-list";
 import { RunningSummaryCard } from "@/components/dashboard/running-summary-card";
 import { SummaryCards } from "@/components/dashboard/summary-cards";
@@ -11,6 +12,8 @@ import { TrainingCalendarHeatmap } from "@/components/dashboard/training-calenda
 import { PendingLink } from "@/components/navigation/pending-link";
 import { ArrowRightIcon, PlusIcon, SparklesIcon } from "@/components/ui/app-icons";
 import { requireApprovedUserId } from "@/lib/auth/session";
+import { getDashboardInsightFeed } from "@/server/insights/generate-insight-feed";
+import type { InsightCard } from "@/server/insights/types";
 import { getDashboardData } from "@/server/queries/dashboard-query";
 import { listRunSessions, listRunsInDateRange } from "@/server/repositories/run-repo";
 import type { DbRow } from "@/types/database";
@@ -29,6 +32,8 @@ export default async function DashboardPage() {
   let warning: string | null = null;
   let runsThisMonth: DbRow<"run_session">[] = [];
   let latestRun: DbRow<"run_session"> | null = null;
+  let insights: InsightCard[] = [];
+  let insightsUnavailable = false;
 
   try {
     data = await getDashboardData(userId);
@@ -42,6 +47,14 @@ export default async function DashboardPage() {
     latestRun = recent[0] ?? null;
   } catch {
     // Running tables may not be migrated yet; keep dashboard usable.
+  }
+
+  try {
+    const feed = await getDashboardInsightFeed(userId, data);
+    insights = feed.insights;
+    insightsUnavailable = feed.unavailable;
+  } catch {
+    insightsUnavailable = true;
   }
 
   const hasAnySessions =
@@ -87,6 +100,8 @@ export default async function DashboardPage() {
       ) : null}
 
       {!warning && !hasAnySessions ? <DashboardEmptyState /> : null}
+
+      <InsightsPanel insights={insights} unavailable={insightsUnavailable} />
 
       <RunningSummaryCard runsThisMonth={runsThisMonth} latestRun={latestRun} />
 
