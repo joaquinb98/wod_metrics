@@ -12,14 +12,15 @@ Return JSON only:
 {
   "kind": "none" | "strength" | "run",
   "date": "YYYY-MM-DD" or null (null = use today),
-  "exerciseQuery": string (strength only — exercise name as said by the user),
-  "sets": [{ "reps": number, "weight": number|null, "weightUnit": "kg"|"lb", "rounds": number? }] (strength only),
-  "comment": string|null (strength optional),
-  "runType": "outdoor"|"indoor"|"intervals" (run only, default outdoor),
-  "distanceKm": number (run — preferred),
-  "distanceM": number (run — alternative),
-  "durationSec": number (run — if known as seconds),
-  "durationText": "mm:ss" or "h:mm:ss" (run — preferred when user says time that way),
+  "exerciseQuery": string or null (strength only),
+  "sets": array or null (strength only),
+  "comment": string|null,
+  "runType": "outdoor"|"indoor"|"intervals" or null,
+  "distanceKm": number or null,
+  "distanceM": number or null,
+  "durationSec": number or null,
+  "durationText": "mm:ss" or "h:mm:ss" or null (total time),
+  "paceText": "mm:ss" or null (pace per km, e.g. user said "a 5:30 el km"),
   "avgHr": number|null,
   "maxHr": number|null,
   "notes": string|null,
@@ -28,38 +29,66 @@ Return JSON only:
 
 Rules:
 - kind=none if the user is asking for advice, a WOD, analysis, or is NOT clearly logging a completed workout.
+- For unused fields, omit them or set null (never invent strength fields on a run, or run fields on strength).
 - strength: one exercise only. Expand language like "2 rounds of 10 reps @ 10kg" into sets (use rounds on one set entry, or emit multiple identical sets).
 - If weight is bodyweight / no load, set weight to null.
 - Prefer kg unless the user clearly used lb/pounds.
-- run: require both distance and duration when possible. Convert miles to km (1 mi = 1.60934 km) into distanceKm.
+- run: need distance plus either total duration OR pace per km. Convert miles to km (1 mi = 1.60934 km) into distanceKm.
+  Examples: "10 km in 42:18" → distanceKm + durationText; "10 km at 5:30 /km" → distanceKm + paceText.
 - Do not invent numbers that were not stated or clearly implied.
 - If the message mixes advice with a log, still extract the log when clear.`;
+
+/** OpenAI often emits `null` for unused optional fields. */
+function nullishString() {
+  return z
+    .union([z.string(), z.null()])
+    .optional()
+    .transform((v) => (v == null || v === "" ? undefined : v));
+}
+
+function nullishNumber() {
+  return z
+    .union([z.number(), z.null()])
+    .optional()
+    .transform((v) => (v == null ? undefined : v));
+}
 
 /** Raw model output before server-side normalization. */
 export const llmLogParseSchema = z.object({
   kind: z.enum(["none", "strength", "run"]),
   date: z.union([isoDateSchema, z.null()]).optional(),
-  exerciseQuery: z.string().optional(),
+  exerciseQuery: nullishString(),
   sets: z
-    .array(
-      z.object({
-        reps: positiveIntSchema,
-        weight: z.number().min(0).nullable().optional(),
-        weightUnit: z.enum(["kg", "lb"]).optional().default("kg"),
-        rounds: positiveIntSchema.optional()
-      })
-    )
-    .optional(),
-  comment: z.string().nullable().optional(),
-  runType: z.enum(["outdoor", "indoor", "intervals"]).optional(),
-  distanceKm: z.number().positive().optional(),
-  distanceM: z.number().positive().optional(),
-  durationSec: positiveIntSchema.optional(),
-  durationText: z.string().optional(),
-  avgHr: z.number().int().positive().max(250).nullable().optional(),
-  maxHr: z.number().int().positive().max(250).nullable().optional(),
-  notes: z.string().nullable().optional(),
-  rationale: z.string().optional()
+    .union([
+      z.array(
+        z.object({
+          reps: positiveIntSchema,
+          weight: z.number().min(0).nullable().optional(),
+          weightUnit: z.enum(["kg", "lb"]).optional().default("kg"),
+          rounds: positiveIntSchema.optional()
+        })
+      ),
+      z.null()
+    ])
+    .optional()
+    .transform((v) => (v == null ? undefined : v)),
+  comment: z.union([z.string(), z.null()]).optional(),
+  runType: z
+    .union([z.enum(["outdoor", "indoor", "intervals"]), z.null()])
+    .optional()
+    .transform((v) => (v == null ? undefined : v)),
+  distanceKm: nullishNumber(),
+  distanceM: nullishNumber(),
+  durationSec: z
+    .union([positiveIntSchema, z.null()])
+    .optional()
+    .transform((v) => (v == null ? undefined : v)),
+  durationText: nullishString(),
+  paceText: nullishString(),
+  avgHr: z.union([z.number().int().positive().max(250), z.null()]).optional(),
+  maxHr: z.union([z.number().int().positive().max(250), z.null()]).optional(),
+  notes: z.union([z.string(), z.null()]).optional(),
+  rationale: nullishString()
 });
 
 export type LlmLogParse = z.infer<typeof llmLogParseSchema>;
@@ -186,12 +215,19 @@ export function normalizeParsedLog(
 
   // run
   let distanceM = raw.distanceM;
-  if (distanceM == null && raw.distanceKm != null) {
+  if ((distanceM == null || distanceM <= 0) && raw.distanceKm != null && raw.distanceKm > 0) {
     distanceM = Math.round(raw.distanceKm * 1000 * 1000) / 1000;
   }
   let durationSec = raw.durationSec ?? null;
-  if (durationSec == null && raw.durationText) {
+  if ((durationSec == null || durationSec <= 0) && raw.durationText) {
     durationSec = parseDurationToSec(raw.durationText);
+  }
+  // Derive total time from distance × pace/km when user only gave pace.
+  if ((durationSec == null || durationSec <= 0) && distanceM != null && distanceM > 0 && raw.paceText) {
+    const paceSec = parseDurationToSec(raw.paceText);
+    if (paceSec != null && paceSec > 0) {
+      durationSec = Math.round((distanceM / 1000) * paceSec);
+    }
   }
   if (distanceM == null || distanceM <= 0 || durationSec == null || durationSec <= 0) {
     return null;
@@ -249,15 +285,16 @@ export async function parseWorkoutLogFromMessage(options: {
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const content = data.choices?.[0]?.message?.content;
   if (!content) {
-    throw new Error("Empty log-parse model response");
+    return null;
   }
 
-  const parsed = llmLogParseSchema.parse(JSON.parse(content) as unknown);
-  return normalizeParsedLog(
-    parsed,
-    options.exercises as DbRow<"exercise">[],
-    options.today
-  );
+  try {
+    const parsed = llmLogParseSchema.parse(JSON.parse(content) as unknown);
+    return normalizeParsedLog(parsed, options.exercises as DbRow<"exercise">[], options.today);
+  } catch {
+    // Malformed model JSON should not break the coaching reply.
+    return null;
+  }
 }
 
 export function formatProposedLogSummary(log: ProposedLog): string {

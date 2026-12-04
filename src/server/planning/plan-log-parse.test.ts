@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   confirmPlanningLogSchema,
+  llmLogParseSchema,
   looksLikeLogIntent,
-  normalizeParsedLog,
-  type LlmLogParse
+  normalizeParsedLog
 } from "@/server/planning/plan-log-parse";
 import type { DbRow } from "@/types/database";
 
@@ -43,21 +43,15 @@ describe("looksLikeLogIntent", () => {
 
 describe("normalizeParsedLog", () => {
   it("expands rounds into multiple strength sets and matches bench press", () => {
-    const raw: LlmLogParse = {
+    const raw = llmLogParseSchema.parse({
       kind: "strength",
       date: "2026-12-04",
-      exerciseQuery: "press de banca",
+      exerciseQuery: "bench press",
       sets: [{ reps: 10, weight: 10, weightUnit: "kg", rounds: 2 }],
       comment: null
-    };
+    });
 
-    // "press de banca" may not fuzzy-match "Bench Press" well — use English query
-    const rawEn: LlmLogParse = {
-      ...raw,
-      exerciseQuery: "bench press"
-    };
-
-    const log = normalizeParsedLog(rawEn, exercises, "2026-12-04");
+    const log = normalizeParsedLog(raw, exercises, "2026-12-04");
     expect(log).toEqual({
       kind: "strength",
       date: "2026-12-04",
@@ -73,7 +67,7 @@ describe("normalizeParsedLog", () => {
   });
 
   it("normalizes a run from km + durationText", () => {
-    const raw: LlmLogParse = {
+    const raw = llmLogParseSchema.parse({
       kind: "run",
       date: null,
       runType: "outdoor",
@@ -82,7 +76,7 @@ describe("normalizeParsedLog", () => {
       avgHr: 152,
       maxHr: null,
       notes: "easy"
-    };
+    });
 
     const log = normalizeParsedLog(raw, exercises, "2026-12-04");
     expect(log).toMatchObject({
@@ -96,10 +90,42 @@ describe("normalizeParsedLog", () => {
     });
   });
 
+  it("accepts null strength fields on a run and derives duration from pace", () => {
+    const parsed = llmLogParseSchema.parse({
+      kind: "run",
+      date: null,
+      exerciseQuery: null,
+      sets: null,
+      comment: null,
+      runType: "outdoor",
+      distanceKm: 10,
+      distanceM: null,
+      durationSec: null,
+      durationText: null,
+      paceText: "5:30",
+      avgHr: null,
+      maxHr: null,
+      notes: null,
+      rationale: "User logged a 10k at 5:30/km"
+    });
+
+    const log = normalizeParsedLog(parsed, exercises, "2026-12-04");
+    expect(log).toMatchObject({
+      kind: "run",
+      date: "2026-12-04",
+      distanceM: 10000,
+      durationSec: 10 * (5 * 60 + 30)
+    });
+  });
+
   it("returns null for kind none or incomplete run", () => {
-    expect(normalizeParsedLog({ kind: "none" }, exercises)).toBeNull();
+    expect(normalizeParsedLog(llmLogParseSchema.parse({ kind: "none" }), exercises)).toBeNull();
     expect(
-      normalizeParsedLog({ kind: "run", distanceKm: 5, durationText: "bad" }, exercises, "2026-12-04")
+      normalizeParsedLog(
+        llmLogParseSchema.parse({ kind: "run", distanceKm: 5, durationText: "bad" }),
+        exercises,
+        "2026-12-04"
+      )
     ).toBeNull();
   });
 });
