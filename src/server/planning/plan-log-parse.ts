@@ -31,8 +31,10 @@ Return JSON only:
 Rules:
 - kind=none if the user is asking for advice, a WOD, analysis, or is NOT clearly logging a completed workout.
 - For unused fields, omit them or set null (never invent strength fields on a run, or run fields on strength).
-- strength: one exercise only. Expand language like "2 rounds of 10 reps @ 10kg" into sets (use rounds on one set entry, or emit multiple identical sets).
-- If weight is bodyweight / no load, set weight to null.
+- strength: one exercise only. Expand language like "2 rounds of 10 reps @ 10kg" or "3 series de 10 reps con 60 kg" into sets.
+  Prefer one set entry with rounds/series count, e.g. { "reps": 10, "weight": 60, "weightUnit": "kg", "rounds": 3 }.
+- CRITICAL: if the user mentions a load (kg, kilos, lb, pounds, "con 60 kg", "@ 60kg"), you MUST put that number in weight. Never set weight to null when a load was stated.
+- Only set weight to null for true bodyweight work with no external load.
 - Prefer kg unless the user clearly used lb/pounds.
 - run: need distance plus duration, OR distance plus uniform pace, OR splitGroups with km segments at different paces.
   Convert miles to km (1 mi = 1.60934 km) into distanceKm.
@@ -70,7 +72,16 @@ export const llmLogParseSchema = z.object({
       z.array(
         z.object({
           reps: positiveIntSchema,
-          weight: z.number().min(0).nullable().optional(),
+          // Models sometimes emit weight as a string ("60") or null.
+          weight: z
+            .union([z.number().min(0), z.string(), z.null()])
+            .optional()
+            .transform((v) => {
+              if (v == null || v === "") return null;
+              if (typeof v === "number") return v;
+              const n = Number(String(v).replace(",", "."));
+              return Number.isFinite(n) ? n : null;
+            }),
           weightUnit: z.enum(["kg", "lb"]).optional().default("kg"),
           rounds: positiveIntSchema.optional()
         })
@@ -224,11 +235,47 @@ function expandSets(
   return out;
 }
 
+/** Recover load from the raw user message when the model drops weight. */
+export function extractLoadFromMessage(message: string): { weight: number; weightUnit: "kg" | "lb" } | null {
+  const m = message.toLowerCase();
+  // "60 kg", "60kg", "con 60 kilos", "@ 60 kg"
+  const kgMatch = m.match(
+    /(?:@|at|con|with|a)?\s*(\d+(?:[.,]\d+)?)\s*(?:kg|kgs|kilos?|kilograms?)\b/
+  );
+  if (kgMatch) {
+    const weight = Number(kgMatch[1].replace(",", "."));
+    if (Number.isFinite(weight) && weight > 0) return { weight, weightUnit: "kg" };
+  }
+  const lbMatch = m.match(
+    /(?:@|at|con|with|a)?\s*(\d+(?:[.,]\d+)?)\s*(?:lb|lbs|pounds?)\b/
+  );
+  if (lbMatch) {
+    const weight = Number(lbMatch[1].replace(",", "."));
+    if (Number.isFinite(weight) && weight > 0) return { weight, weightUnit: "lb" };
+  }
+  return null;
+}
+
+function applyLoadFallback(
+  sets: Array<{ reps: number; weight: number | null; weightUnit: "kg" | "lb" }>,
+  message?: string
+) {
+  if (!message) return sets;
+  const missing = sets.some((s) => s.weight == null);
+  if (!missing) return sets;
+  const load = extractLoadFromMessage(message);
+  if (!load) return sets;
+  return sets.map((s) =>
+    s.weight == null ? { ...s, weight: load.weight, weightUnit: load.weightUnit } : s
+  );
+}
+
 /** Pure normalization used by tests and the OpenAI path. */
 export function normalizeParsedLog(
   raw: LlmLogParse,
   exercises: DbRow<"exercise">[],
-  today = todayIsoDate()
+  today = todayIsoDate(),
+  sourceMessage?: string
 ): ProposedLog | null {
   if (raw.kind === "none") return null;
 
@@ -237,7 +284,8 @@ export function normalizeParsedLog(
   if (raw.kind === "strength") {
     const query = raw.exerciseQuery?.trim() ?? "";
     if (!query || !raw.sets?.length) return null;
-    const sets = expandSets(raw.sets);
+    let sets = expandSets(raw.sets);
+    sets = applyLoadFallback(sets, sourceMessage);
     if (sets.length === 0) return null;
 
     const matched = chooseBestExerciseMatch(query, exercises);
@@ -376,7 +424,12 @@ export async function parseWorkoutLogFromMessage(options: {
 
   try {
     const parsed = llmLogParseSchema.parse(JSON.parse(content) as unknown);
-    return normalizeParsedLog(parsed, options.exercises as DbRow<"exercise">[], options.today);
+    return normalizeParsedLog(
+      parsed,
+      options.exercises as DbRow<"exercise">[],
+      options.today,
+      options.message
+    );
   } catch {
     // Malformed model JSON should not break the coaching reply.
     return null;

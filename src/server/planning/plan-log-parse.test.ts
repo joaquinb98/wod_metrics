@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   confirmPlanningLogSchema,
+  extractLoadFromMessage,
   llmLogParseSchema,
   looksLikeLogIntent,
   normalizeParsedLog
@@ -149,6 +150,32 @@ describe("normalizeParsedLog", () => {
 
   it("detects interval-style Spanish logging phrases", () => {
     expect(looksLikeLogIntent("Los 3 primeros km a 5:50 y los 2 últimos a 6:50")).toBe(true);
+  });
+
+  it("recovers kg from Spanish message when model omits weight", () => {
+    expect(extractLoadFromMessage("he hecho 3 series de 10 reps con 60 kg en press de banca")).toEqual({
+      weight: 60,
+      weightUnit: "kg"
+    });
+
+    const parsed = llmLogParseSchema.parse({
+      kind: "strength",
+      date: "2026-12-04",
+      exerciseQuery: "bench press",
+      sets: [{ reps: 10, weight: null, weightUnit: "kg", rounds: 3 }],
+      comment: null
+    });
+
+    const log = normalizeParsedLog(
+      parsed,
+      exercises,
+      "2026-12-04",
+      "he hecho 3 series de 10 reps con 60 kg en press de banca"
+    );
+    expect(log?.kind).toBe("strength");
+    if (log?.kind !== "strength") return;
+    expect(log.sets).toHaveLength(3);
+    expect(log.sets.every((s) => s.weight === 60 && s.weightUnit === "kg")).toBe(true);
   });
 
   it("returns null for kind none or incomplete run", () => {
