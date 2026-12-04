@@ -1,4 +1,9 @@
 import { buildContextPrompt, getUserPlanningContext } from "@/server/planning/get-user-context";
+import {
+  formatProposedLogSummary,
+  parseWorkoutLogFromMessage,
+  type ProposedLog
+} from "@/server/planning/plan-log-parse";
 import { planningToolDecisionSchema, type PlanningToolCall } from "@/server/planning/planning-tool-schemas";
 import { executePlanningToolCalls } from "@/server/planning/planning-tools";
 
@@ -13,6 +18,7 @@ Your role is to:
 2. **Give skill improvement advice**: When asked how to improve a specific exercise or skill, analyze their history (frequency, last session, current 1RM trajectory) and give concrete, actionable programming advice.
 3. **Identify weak points**: Proactively notice exercises that haven't been trained recently, imbalances in training categories (too much push vs pull, neglected gymnastics, etc.), and suggest what to prioritize.
 4. **Answer general training questions**: CrossFit methodology, programming principles, recovery, technique cues.
+5. **Help log completed workouts**: When a "Proposed log draft" block is provided, briefly confirm what you understood (exercise/sets or run distance/time) and tell the user to use the Confirm button in the app UI to save it. Never claim the workout was already saved.
 
 Guidelines:
 - Always use the user's actual data when relevant (their specific 1RMs, exercise names, training frequency).
@@ -23,6 +29,7 @@ Guidelines:
 - When mentioning existing PRs or 1RMs, include both kg and lb when available.
 - If the user has no data for a specific exercise, you may still include it, but clearly say that no direct 1RM-based prescription is available and provide an alternative such as RPE, effort, technique focus, or a conservative suggested starting load.
 - If tool results are provided, treat them as the source of truth for factual claims about the user's history.
+- Never invent that a session or run was written to the database; logging requires explicit confirmation in the UI.
 - Always respond in English.`;
 
 const DECISION_SYSTEM_PROMPT = `You are deciding whether a training assistant needs extra app data before answering the user.
@@ -70,7 +77,10 @@ export type PlanningChatRequest = {
 
 export type PlanningChatResponse = {
   reply: string;
+  proposedLogs?: ProposedLog[];
 };
+
+export type { ProposedLog };
 
 async function callOpenAiJson<T>(key: string, model: string, messages: { role: "system" | "user" | "assistant"; content: string }[]): Promise<T> {
   const res = await fetch(OPENAI_URL, {
@@ -170,9 +180,24 @@ export async function runPlanningChat(userId: string, request: PlanningChatReque
 
   const ctx = await getUserPlanningContext(userId);
   const contextBlock = buildContextPrompt(ctx);
-  const toolDecision = await planToolUsage(key, model, contextBlock, request);
+  const today = new Date().toISOString().slice(0, 10);
+
+  const [toolDecision, proposedLog] = await Promise.all([
+    planToolUsage(key, model, contextBlock, request),
+    parseWorkoutLogFromMessage({
+      apiKey: key,
+      model,
+      message: request.message.slice(0, MAX_MESSAGE_CHARS),
+      today,
+      exercises: ctx.exercises.map((e) => ({ id: e.id, name: e.name, category: e.category }))
+    })
+  ]);
+
   const toolResults = toolDecision.needsTools ? await executePlanningToolCalls(userId, toolDecision.toolCalls) : [];
   const toolResultsBlock = formatToolResults(toolDecision.toolCalls, toolResults);
+  const proposedBlock = proposedLog
+    ? `Proposed log draft (NOT saved yet — user must confirm in UI):\n${formatProposedLogSummary(proposedLog)}`
+    : "No workout log draft for this message.";
 
   const systemWithContext = `${ANSWER_SYSTEM_PROMPT}\n\n---\n## User's current training data:\n${contextBlock}`;
 
@@ -181,11 +206,14 @@ export async function runPlanningChat(userId: string, request: PlanningChatReque
     ...request.history.slice(-MAX_HISTORY_MESSAGES),
     {
       role: "user" as const,
-      content: `Additional tool results from the app database:\n${toolResultsBlock}`
+      content: `Additional tool results from the app database:\n${toolResultsBlock}\n\n${proposedBlock}`
     },
     { role: "user" as const, content: request.message.slice(0, MAX_MESSAGE_CHARS) }
   ];
 
   const reply = await callOpenAiText(key, model, messages);
-  return { reply };
+  return {
+    reply,
+    ...(proposedLog ? { proposedLogs: [proposedLog] } : {})
+  };
 }

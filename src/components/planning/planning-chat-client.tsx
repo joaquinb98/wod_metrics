@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ProposedLogCard } from "@/components/planning/proposed-log-card";
 import { SendIcon, SparklesIcon } from "@/components/ui/app-icons";
+import type { ProposedLog } from "@/server/planning/plan-log-parse";
 
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
+  proposedLogs?: ProposedLog[];
+  logDismissed?: boolean;
 };
 
 const SUGGESTED_PROMPTS = [
@@ -13,12 +17,23 @@ const SUGGESTED_PROMPTS = [
   { title: "Create a mixed session", prompt: "Give me a gymnastics + weightlifting WOD" },
   { title: "Improve a skill", prompt: "How can I improve my Clean and Jerk?" },
   { title: "Break a plateau", prompt: "My Squat is stalled — what should I do?" },
-  { title: "Find weak points", prompt: "Analyze my weak points" },
-  { title: "Review consistency", prompt: "What exercises have I been neglecting?" }
+  { title: "Log a lift", prompt: "Today I did 2 rounds of 10 reps with 10 kg on bench press" },
+  { title: "Log a run", prompt: "Today I ran 8.2 km in 42:18 easy pace" }
 ];
 
-function MessageBubble({ message }: { message: ChatMessage }) {
+function MessageBubble({
+  message,
+  messageIndex,
+  onLogResolved
+}: {
+  message: ChatMessage;
+  messageIndex: number;
+  onLogResolved: (messageIndex: number, outcome: { status: "logged"; href: string; summary: string } | { status: "cancelled" }) => void;
+}) {
   const isUser = message.role === "user";
+  const showCard =
+    !isUser && !message.logDismissed && message.proposedLogs != null && message.proposedLogs.length > 0;
+
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
       {!isUser ? (
@@ -34,6 +49,15 @@ function MessageBubble({ message }: { message: ChatMessage }) {
         }`}
       >
         {isUser ? <p className="whitespace-pre-wrap">{message.content}</p> : <MarkdownMessage content={message.content} />}
+        {showCard
+          ? message.proposedLogs!.map((log, i) => (
+              <ProposedLogCard
+                key={`${log.kind}-${i}`}
+                log={log}
+                onResolved={(outcome) => onLogResolved(messageIndex, outcome)}
+              />
+            ))
+          : null}
       </div>
     </div>
   );
@@ -114,7 +138,7 @@ function MarkdownMessage({ content }: { content: string }) {
 }
 
 function inlineFormat(text: string): React.ReactNode {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**")) {
       return <strong key={idx}>{part.slice(2, -2)}</strong>;
@@ -124,6 +148,18 @@ function inlineFormat(text: string): React.ReactNode {
         <code key={idx} className="rounded bg-slate-200 px-1 text-xs dark:bg-slate-700">
           {part.slice(1, -1)}
         </code>
+      );
+    }
+    const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+    if (linkMatch) {
+      return (
+        <a
+          key={idx}
+          href={linkMatch[2]}
+          className="font-semibold text-blue-600 underline dark:text-cyan-300"
+        >
+          {linkMatch[1]}
+        </a>
       );
     }
     return part;
@@ -164,12 +200,23 @@ export function PlanningChatClient() {
         })
       });
 
-      const json = (await res.json()) as { reply?: string; error?: string };
+      const json = (await res.json()) as {
+        reply?: string;
+        error?: string;
+        proposedLogs?: ProposedLog[];
+      };
       if (!res.ok) {
         throw new Error(json.error ?? res.statusText);
       }
 
-      setMessages([...nextMessages, { role: "assistant", content: json.reply ?? "" }]);
+      setMessages([
+        ...nextMessages,
+        {
+          role: "assistant",
+          content: json.reply ?? "",
+          proposedLogs: json.proposedLogs
+        }
+      ]);
     } catch (e) {
       const message = e instanceof Error ? e.message : "Request failed";
       setError(
@@ -189,6 +236,29 @@ export function PlanningChatClient() {
     }
   }
 
+  function handleLogResolved(
+    messageIndex: number,
+    outcome: { status: "logged"; href: string; summary: string } | { status: "cancelled" }
+  ) {
+    setMessages((prev) => {
+      const next = prev.map((msg, i) =>
+        i === messageIndex ? { ...msg, logDismissed: true, proposedLogs: undefined } : msg
+      );
+      if (outcome.status === "logged") {
+        next.push({
+          role: "assistant",
+          content: `${outcome.summary} [View log](${outcome.href})`
+        });
+      } else {
+        next.push({
+          role: "assistant",
+          content: "Okay — I discarded that log draft. Tell me if you want to adjust anything."
+        });
+      }
+      return next;
+    });
+  }
+
   const isEmpty = messages.length === 0;
 
   return (
@@ -201,7 +271,7 @@ export function PlanningChatClient() {
             </span>
             <h2 className="mt-4 text-xl font-black tracking-tight text-slate-950 dark:text-white">What are we working on?</h2>
             <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
-              Build a session, analyze your progress, or ask for coaching grounded in your logged training data.
+              Build a session, log a lift or run in plain language, or ask for coaching grounded in your training data.
             </p>
           </div>
           <div className="grid w-full max-w-2xl gap-2 sm:grid-cols-2">
@@ -221,7 +291,7 @@ export function PlanningChatClient() {
       ) : (
         <div className="flex-1 space-y-4 overflow-y-auto px-1 py-2">
           {messages.map((msg, i) => (
-            <MessageBubble key={i} message={msg} />
+            <MessageBubble key={i} message={msg} messageIndex={i} onLogResolved={handleLogResolved} />
           ))}
           {loading && (
             <div className="flex justify-start">
@@ -279,7 +349,7 @@ export function PlanningChatClient() {
           </button>
         </div>
         <p className="mt-2 text-center text-[11px] text-slate-400 dark:text-slate-600">
-          AI Coach can use your workout history. Always adjust training to how you feel.
+          You can also say what you just trained — confirm before it saves. Always adjust training to how you feel.
         </p>
       </div>
     </div>
