@@ -379,27 +379,72 @@ export function normalizeParsedLog(
   };
 }
 
-export const ALLOWED_RUN_SCREENSHOT_MIME = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
-export type RunScreenshotMime = (typeof ALLOWED_RUN_SCREENSHOT_MIME)[number];
+export const ALLOWED_WORKOUT_IMAGE_MIME = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
+export type WorkoutImageMime = (typeof ALLOWED_WORKOUT_IMAGE_MIME)[number];
+
+/** @deprecated Use ALLOWED_WORKOUT_IMAGE_MIME */
+export const ALLOWED_RUN_SCREENSHOT_MIME = ALLOWED_WORKOUT_IMAGE_MIME;
+/** @deprecated Use WorkoutImageMime */
+export type RunScreenshotMime = WorkoutImageMime;
 
 /** ~3.5MB raw base64 payload ceiling for chat uploads. */
-export const MAX_RUN_SCREENSHOT_BASE64_CHARS = 3_500_000;
+export const MAX_WORKOUT_IMAGE_BASE64_CHARS = 3_500_000;
+/** @deprecated Use MAX_WORKOUT_IMAGE_BASE64_CHARS */
+export const MAX_RUN_SCREENSHOT_BASE64_CHARS = MAX_WORKOUT_IMAGE_BASE64_CHARS;
 
-const RUN_SCREENSHOT_SYSTEM = `${LOG_PARSE_SYSTEM}
+const MAX_VISION_LOGS = 8;
 
-You are reading a screenshot of an Apple Watch / Apple Fitness / Workout run summary (or similar).
-Force kind="run" when the image clearly shows a completed outdoor/indoor run or walk with distance and time.
-Read visible numbers carefully: total distance, total duration, average/best pace, avg/max heart rate, calories, elevation, and km splits if shown.
-If only average pace and distance are visible, use distanceKm + paceText (or durationText if total time is shown).
-If a splits list is visible, fill splitGroups (or one group per km with that km's pace).
-If the image is not a workout summary, return kind="none".
-Do not invent stats that are not readable in the image.`;
+const WORKOUT_IMAGE_SYSTEM = `${LOG_PARSE_SYSTEM}
+
+You are reading a workout photo. It may be:
+1) An Apple Watch / Apple Fitness / similar run summary screenshot, OR
+2) A CrossFit gym whiteboard / WOD board / handwritten or printed list of strength or gymnastics movements.
+
+Return JSON only in this shape:
+{
+  "logs": [ /* 0..${MAX_VISION_LOGS} objects with the same fields as a single log parse above */ ]
+}
+
+Rules for images:
+- Run / walk summary with distance and time → one log with kind="run".
+  Read visible numbers carefully: total distance, total duration, average/best pace, avg/max heart rate, calories, elevation, and km splits if shown.
+  If only average pace and distance are visible, use distanceKm + paceText (or durationText if total time is shown).
+  If a splits list is visible, fill splitGroups (or one group per km with that km's pace).
+- CrossFit whiteboard / WOD / movement list → one kind="strength" log PER distinct exercise/movement (max ${MAX_VISION_LOGS}).
+  Prefer matching names from the provided exercises catalog via exerciseQuery.
+  For prescription schemes like 21-15-9 or "3x10", expand into sets (use rounds when helpful).
+  If loads are written, put them in weight; if bodyweight or no load is shown, weight=null.
+  Do not invent kilos or reps that are not readable. Put WOD name / board context in comment when useful.
+- If the image is not a workout summary or board, return { "logs": [] }.
+- Never mix invented stats. Prefer fewer accurate logs over guessing.`;
+
+export const llmVisionLogParseSchema = z.object({
+  logs: z.array(llmLogParseSchema).max(MAX_VISION_LOGS)
+});
+
+export type LlmVisionLogParse = z.infer<typeof llmVisionLogParseSchema>;
 
 export type PlanningChatImage = {
-  mimeType: RunScreenshotMime;
+  mimeType: WorkoutImageMime;
   /** Raw base64 without data: URL prefix */
   base64: string;
 };
+
+/** Normalize a multi-log vision response into ProposedLog drafts. */
+export function normalizeVisionParsedLogs(
+  raw: LlmVisionLogParse,
+  exercises: DbRow<"exercise">[],
+  today = todayIsoDate(),
+  sourceMessage?: string
+): ProposedLog[] {
+  const out: ProposedLog[] = [];
+  for (const item of raw.logs) {
+    if (item.kind === "none") continue;
+    const normalized = normalizeParsedLog(item, exercises, today, sourceMessage);
+    if (normalized) out.push(normalized);
+  }
+  return out;
+}
 
 function toDataUrl(image: PlanningChatImage): string {
   return `data:${image.mimeType};base64,${image.base64}`;
@@ -462,15 +507,19 @@ export async function parseWorkoutLogFromMessage(options: {
   }
 }
 
-/** Vision parse of an Apple Fitness / Watch run screenshot → proposed run log. */
-export async function parseRunLogFromScreenshot(options: {
+/** Vision parse of a run screenshot or CrossFit whiteboard → proposed log drafts. */
+export async function parseWorkoutLogFromScreenshot(options: {
   apiKey: string;
   model: string;
   image: PlanningChatImage;
   today: string;
+  exercises: Array<{ id: string; name: string; category: string }>;
   caption?: string;
-}): Promise<ProposedLog | null> {
-  const caption = options.caption?.trim() || "Please extract the run workout from this screenshot.";
+}): Promise<ProposedLog[]> {
+  const caption =
+    options.caption?.trim() ||
+    "Please extract any completed workout (run summary or CrossFit whiteboard) from this image.";
+  const catalog = options.exercises.map((e) => ({ id: e.id, name: e.name, category: e.category }));
   const res = await fetch(OPENAI_URL, {
     method: "POST",
     headers: {
@@ -482,13 +531,13 @@ export async function parseRunLogFromScreenshot(options: {
       temperature: 0.1,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: RUN_SCREENSHOT_SYSTEM },
+        { role: "system", content: WORKOUT_IMAGE_SYSTEM },
         {
           role: "user",
           content: [
             {
               type: "text",
-              text: `Today's date (ISO): ${options.today}\nUser caption (optional):\n${caption}`
+              text: `Today's date (ISO): ${options.today}\nExercises catalog (JSON):\n${JSON.stringify(catalog)}\n\nUser caption (optional):\n${caption}`
             },
             {
               type: "image_url",
@@ -508,19 +557,33 @@ export async function parseRunLogFromScreenshot(options: {
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const content = data.choices?.[0]?.message?.content;
   if (!content) {
-    return null;
+    return [];
   }
 
   try {
-    const parsed = llmLogParseSchema.parse(JSON.parse(content) as unknown);
-    // Force run-only for screenshot path if model returned strength by mistake with no sets.
-    if (parsed.kind === "strength") {
-      return null;
-    }
-    return normalizeParsedLog(parsed, [], options.today, caption);
+    const parsed = llmVisionLogParseSchema.parse(JSON.parse(content) as unknown);
+    return normalizeVisionParsedLogs(
+      parsed,
+      options.exercises as DbRow<"exercise">[],
+      options.today,
+      caption
+    );
   } catch {
-    return null;
+    return [];
   }
+}
+
+/** @deprecated Use parseWorkoutLogFromScreenshot */
+export async function parseRunLogFromScreenshot(
+  options: Omit<Parameters<typeof parseWorkoutLogFromScreenshot>[0], "exercises"> & {
+    exercises?: Array<{ id: string; name: string; category: string }>;
+  }
+): Promise<ProposedLog | null> {
+  const logs = await parseWorkoutLogFromScreenshot({
+    ...options,
+    exercises: options.exercises ?? []
+  });
+  return logs[0] ?? null;
 }
 
 export function formatProposedLogSummary(log: ProposedLog): string {

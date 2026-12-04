@@ -3,8 +3,10 @@ import {
   confirmPlanningLogSchema,
   extractLoadFromMessage,
   llmLogParseSchema,
+  llmVisionLogParseSchema,
   looksLikeLogIntent,
-  normalizeParsedLog
+  normalizeParsedLog,
+  normalizeVisionParsedLogs
 } from "@/server/planning/plan-log-parse";
 import type { DbRow } from "@/types/database";
 
@@ -187,6 +189,90 @@ describe("normalizeParsedLog", () => {
         "2026-12-04"
       )
     ).toBeNull();
+  });
+});
+
+describe("normalizeVisionParsedLogs", () => {
+  it("returns empty for empty logs array", () => {
+    const raw = llmVisionLogParseSchema.parse({ logs: [] });
+    expect(normalizeVisionParsedLogs(raw, exercises, "2026-12-04")).toEqual([]);
+  });
+
+  it("normalizes a single run from vision shape", () => {
+    const raw = llmVisionLogParseSchema.parse({
+      logs: [
+        {
+          kind: "run",
+          date: "2026-12-03",
+          distanceKm: 4.99,
+          durationText: "35:14",
+          runType: "intervals",
+          avgHr: 148,
+          splitGroups: [
+            { kmCount: 1, paceText: "6:35" },
+            { kmCount: 1, paceText: "6:52" }
+          ]
+        }
+      ]
+    });
+    const logs = normalizeVisionParsedLogs(raw, exercises, "2026-12-04");
+    expect(logs).toHaveLength(1);
+    expect(logs[0]?.kind).toBe("run");
+    if (logs[0]?.kind !== "run") return;
+    expect(logs[0].distanceM).toBeCloseTo(4990, -1);
+    expect(logs[0].splits).toHaveLength(2);
+  });
+
+  it("normalizes multiple whiteboard strength movements and matches catalog", () => {
+    const raw = llmVisionLogParseSchema.parse({
+      logs: [
+        {
+          kind: "strength",
+          date: "2026-12-04",
+          exerciseQuery: "thruster",
+          sets: [
+            { reps: 21, weight: 43, weightUnit: "kg" },
+            { reps: 15, weight: 43, weightUnit: "kg" },
+            { reps: 9, weight: 43, weightUnit: "kg" }
+          ],
+          comment: "Fran"
+        },
+        {
+          kind: "strength",
+          date: "2026-12-04",
+          exerciseQuery: "back squat",
+          sets: [{ reps: 5, weight: 100, weightUnit: "kg", rounds: 3 }],
+          comment: null
+        },
+        { kind: "none" }
+      ]
+    });
+    const logs = normalizeVisionParsedLogs(raw, exercises, "2026-12-04");
+    expect(logs).toHaveLength(2);
+    expect(logs[0]?.kind).toBe("strength");
+    expect(logs[1]?.kind).toBe("strength");
+    if (logs[0]?.kind !== "strength" || logs[1]?.kind !== "strength") return;
+    expect(logs[0].sets).toHaveLength(3);
+    expect(logs[0].comment).toBe("Fran");
+    expect(logs[1].exerciseId).toBe(SQUAT_ID);
+    expect(logs[1].matchConfidence).toBe("high");
+    expect(logs[1].sets).toHaveLength(3);
+  });
+
+  it("skips incomplete strength entries in the vision array", () => {
+    const raw = llmVisionLogParseSchema.parse({
+      logs: [
+        { kind: "strength", exerciseQuery: "bench", sets: null },
+        {
+          kind: "strength",
+          exerciseQuery: "bench press",
+          sets: [{ reps: 10, weight: 60, weightUnit: "kg" }]
+        }
+      ]
+    });
+    const logs = normalizeVisionParsedLogs(raw, exercises, "2026-12-04");
+    expect(logs).toHaveLength(1);
+    expect(logs[0]?.kind).toBe("strength");
   });
 });
 

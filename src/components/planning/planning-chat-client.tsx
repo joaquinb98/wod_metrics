@@ -239,7 +239,8 @@ export function PlanningChatClient() {
     if ((!trimmed && !image) || loading) return;
 
     const displayContent =
-      trimmed || (image ? "Extract the run from this Apple Watch / Fitness screenshot." : "");
+      trimmed ||
+      (image ? "Extract any completed workout (run summary or CrossFit whiteboard) from this image." : "");
     const userMsg: ChatMessage = {
       role: "user",
       content: displayContent,
@@ -357,7 +358,7 @@ export function PlanningChatClient() {
             </span>
             <h2 className="mt-4 text-xl font-black tracking-tight text-slate-950 dark:text-white">What are we working on?</h2>
             <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
-              Build a session, log a lift/run in plain language, or attach an Apple Watch run screenshot.
+              Build a session, log a lift/run in plain language, or attach a run screenshot or CrossFit whiteboard photo.
             </p>
           </div>
           <div className="grid w-full max-w-2xl gap-2 sm:grid-cols-2">
@@ -387,7 +388,7 @@ export function PlanningChatClient() {
               <div className="rounded-2xl rounded-bl-md border border-slate-200/80 bg-slate-50/80 px-4 py-3 text-sm text-slate-500 dark:border-white/[0.07] dark:bg-white/[0.045] dark:text-slate-400">
                 <span className="animate-pulse">
                   {pendingImage || messages[messages.length - 1]?.imagePreviewUrl
-                    ? "Reading your screenshot…"
+                    ? "Reading your workout photo…"
                     : "Reviewing your training data…"}
                 </span>
               </div>
@@ -410,7 +411,7 @@ export function PlanningChatClient() {
             <img src={pendingImage.previewUrl} alt="" className="h-12 w-12 rounded-lg object-cover" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-medium text-slate-700 dark:text-slate-200">{pendingImage.fileName}</p>
-              <p className="text-[11px] text-slate-500">Will be parsed as a run screenshot</p>
+              <p className="text-[11px] text-slate-500">Will be parsed as a run or whiteboard workout</p>
             </div>
             <button
               type="button"
@@ -435,8 +436,8 @@ export function PlanningChatClient() {
             onClick={() => fileInputRef.current?.click()}
             disabled={loading}
             className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06] dark:hover:text-white"
-            aria-label="Attach Apple Watch screenshot"
-            title="Attach run screenshot"
+            aria-label="Attach workout photo"
+            title="Attach run screenshot or CrossFit whiteboard"
           >
             <ImageIcon className="h-4 w-4" />
           </button>
@@ -449,7 +450,7 @@ export function PlanningChatClient() {
             placeholder={
               pendingImage
                 ? "Optional caption… then send"
-                : "Ask AI Coach, or attach a Watch run screenshot…"
+                : "Ask AI Coach, or attach a run / whiteboard photo…"
             }
             disabled={loading}
             className="min-h-12 flex-1 resize-none bg-transparent px-2 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none disabled:opacity-60 dark:text-slate-100 dark:placeholder-slate-500"
@@ -479,7 +480,7 @@ export function PlanningChatClient() {
           </button>
         </div>
         <p className="mt-2 text-center text-[11px] text-slate-400 dark:text-slate-600">
-          Attach a Fitness/Watch run screenshot to auto-propose a log — confirm before it saves.
+          Attach a run screenshot or CrossFit whiteboard photo to auto-propose logs — confirm before they save.
         </p>
       </div>
     </div>

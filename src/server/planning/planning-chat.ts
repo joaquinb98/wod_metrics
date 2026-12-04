@@ -1,8 +1,8 @@
 import { buildContextPrompt, getUserPlanningContext } from "@/server/planning/get-user-context";
 import {
   formatProposedLogSummary,
-  parseRunLogFromScreenshot,
   parseWorkoutLogFromMessage,
+  parseWorkoutLogFromScreenshot,
   type PlanningChatImage,
   type ProposedLog
 } from "@/server/planning/plan-log-parse";
@@ -20,7 +20,7 @@ Your role is to:
 2. **Give skill improvement advice**: When asked how to improve a specific exercise or skill, analyze their history (frequency, last session, current 1RM trajectory) and give concrete, actionable programming advice.
 3. **Identify weak points**: Proactively notice exercises that haven't been trained recently, imbalances in training categories (too much push vs pull, neglected gymnastics, etc.), and suggest what to prioritize.
 4. **Answer general training questions**: CrossFit methodology, programming principles, recovery, technique cues.
-5. **Help log completed workouts**: When a "Proposed log draft" block is provided, briefly confirm what you understood (exercise/sets or run distance/time/splits from text or a Watch screenshot) and tell the user to use the Confirm button in the app UI to save it. Never claim the workout was already saved.
+5. **Help log completed workouts**: When a "Proposed log draft" block is provided, briefly confirm what you understood (exercise/sets, run distance/time/splits, or multiple movements from a Watch screenshot / CrossFit whiteboard photo) and tell the user to use the Confirm button(s) in the app UI to save. Never claim the workout was already saved.
 
 Guidelines:
 - Always use the user's actual data when relevant (their specific 1RMs, exercise names, training frequency).
@@ -75,7 +75,7 @@ export type ChatMessage = {
 export type PlanningChatRequest = {
   message: string;
   history: ChatMessage[];
-  /** Optional Apple Fitness / Watch screenshot for run logging */
+  /** Optional workout photo: run screenshot or CrossFit whiteboard */
   image?: PlanningChatImage;
 };
 
@@ -188,23 +188,27 @@ export async function runPlanningChat(userId: string, request: PlanningChatReque
   const userText = request.message.slice(0, MAX_MESSAGE_CHARS);
   const hasImage = Boolean(request.image?.base64);
 
-  // Screenshot path: vision parse only (skip text log intent + skip retrieval tools).
+  // Image path: vision parse only (skip text log intent + skip retrieval tools).
   if (hasImage && request.image) {
-    const proposedLog = await parseRunLogFromScreenshot({
+    const proposedLogs = await parseWorkoutLogFromScreenshot({
       apiKey: key,
       model,
       image: request.image,
       today,
+      exercises: ctx.exercises.map((e) => ({ id: e.id, name: e.name, category: e.category })),
       caption: userText
     });
 
-    const proposedBlock = proposedLog
-      ? `Proposed log draft from screenshot (NOT saved yet — user must confirm in UI):\n${formatProposedLogSummary(proposedLog)}`
-      : "Screenshot received but no clear run summary could be extracted.";
+    const proposedBlock =
+      proposedLogs.length > 0
+        ? `Proposed log draft(s) from image (NOT saved yet — user must confirm in UI):\n${proposedLogs
+            .map((log, i) => `--- Log ${i + 1} ---\n${formatProposedLogSummary(log)}`)
+            .join("\n\n")}`
+        : "Image received but no clear run summary or CrossFit whiteboard workout could be extracted.";
 
     const captionForModel =
       userText.trim() ||
-      "[User attached an Apple Watch / Fitness run screenshot with no caption.]";
+      "[User attached a workout photo (run screenshot or CrossFit whiteboard) with no caption.]";
 
     const messages = [
       { role: "system" as const, content: `${ANSWER_SYSTEM_PROMPT}\n\n---\n## User's current training data:\n${contextBlock}` },
@@ -218,7 +222,7 @@ export async function runPlanningChat(userId: string, request: PlanningChatReque
     const reply = await callOpenAiText(key, model, messages);
     return {
       reply,
-      ...(proposedLog ? { proposedLogs: [proposedLog] } : {})
+      ...(proposedLogs.length > 0 ? { proposedLogs } : {})
     };
   }
 

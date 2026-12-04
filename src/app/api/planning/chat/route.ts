@@ -3,15 +3,15 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getAppUserById } from "@/server/repositories/app-users-repo";
 import { runPlanningChat, type ChatMessage } from "@/server/planning/planning-chat";
 import {
-  ALLOWED_RUN_SCREENSHOT_MIME,
-  MAX_RUN_SCREENSHOT_BASE64_CHARS,
+  ALLOWED_WORKOUT_IMAGE_MIME,
+  MAX_WORKOUT_IMAGE_BASE64_CHARS,
   type PlanningChatImage,
-  type RunScreenshotMime
+  type WorkoutImageMime
 } from "@/server/planning/plan-log-parse";
 
 /**
  * POST /api/planning/chat — AI coaching assistant using user's training data.
- * Optional `image: { mimeType, base64 }` for Apple Watch / Fitness run screenshots.
+ * Optional `image: { mimeType, base64 }` for run screenshots or CrossFit whiteboard photos.
  * Requires OPENAI_API_KEY (503 if missing).
  */
 export async function POST(request: Request) {
@@ -49,19 +49,19 @@ export async function POST(request: Request) {
     const img = b.image as { mimeType?: unknown; base64?: unknown };
     const mimeType = typeof img.mimeType === "string" ? img.mimeType : "";
     const base64 = typeof img.base64 === "string" ? img.base64.replace(/\s/g, "") : "";
-    if (!ALLOWED_RUN_SCREENSHOT_MIME.includes(mimeType as RunScreenshotMime)) {
+    if (!ALLOWED_WORKOUT_IMAGE_MIME.includes(mimeType as WorkoutImageMime)) {
       return NextResponse.json(
         { error: "Unsupported image type. Use JPEG, PNG, WEBP, or GIF." },
         { status: 400 }
       );
     }
-    if (!base64 || base64.length > MAX_RUN_SCREENSHOT_BASE64_CHARS) {
+    if (!base64 || base64.length > MAX_WORKOUT_IMAGE_BASE64_CHARS) {
       return NextResponse.json(
         { error: "Image is missing or too large (max ~2.5 MB)." },
         { status: 400 }
       );
     }
-    image = { mimeType: mimeType as RunScreenshotMime, base64 };
+    image = { mimeType: mimeType as WorkoutImageMime, base64 };
   }
 
   if (!message && !image) {
@@ -76,7 +76,9 @@ export async function POST(request: Request) {
 
   try {
     const result = await runPlanningChat(user.id, {
-      message: message || "Please extract the run from this Apple Watch / Fitness screenshot.",
+      message:
+        message ||
+        "Please extract any completed workout (run summary or CrossFit whiteboard) from this image.",
       history,
       image
     });
